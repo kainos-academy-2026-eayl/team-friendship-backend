@@ -198,8 +198,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: # These permissions are needed to write the change log
-      contents: write
+      contents: read
       id-token: write
+      pull-requests: write
     env:
       CLIENT_ID: ${{ secrets.CLIENT_ID }}
       CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
@@ -215,7 +216,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Log in to Azure
         run: >-
@@ -240,19 +240,22 @@ jobs:
       - name: Write log
         run: terraform show -no-color tfplan > terraform-plan-log.txt
 
-      - name: Commit log # Adds a small commit to the branch containing the file, if there are changes
-        # Only commit the log if this is a push or a pull request to the same repository
-        if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      - name: Comment plan on PR
+        # Only run this step for pull requests from the same repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
-          BRANCH: ${{ github.head_ref || github.ref_name }} # Variable of the branch to push the commit to
+          GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
+          PR_NUMBER: ${{ github.event.pull_request.number }} # Pull request number to comment on
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add terraform-plan-log.txt
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-          git commit -m "Update terraform plan log"
-          git pull --rebase origin "${BRANCH}" # Rebase the local changes on top of the latest changes from the remote branch
-          git push origin "HEAD:${BRANCH}"
+          {
+            echo '### Terraform plan'
+            echo '<details><summary>Show full plan</summary>'
+            echo
+            echo '```hcl'
+            # Output the first 60000 characters of the plan log to avoid exceeding comment size limits
+            head -c 60000 terraform-plan-log.txt
+            echo '```'
+            echo '</details>'
+          } > comment.md
+          # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
+          gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
