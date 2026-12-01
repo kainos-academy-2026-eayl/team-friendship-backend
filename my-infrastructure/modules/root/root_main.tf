@@ -212,3 +212,13 @@ resource "azurerm_container_app" "frontend" {
     }
   }
 }
+
+# Create Azure log analytics workspace
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  #standard pay as you go tier
+  sku               = "PerGB2018"
+  retention_in_days = 30
+}
