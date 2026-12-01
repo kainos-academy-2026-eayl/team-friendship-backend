@@ -268,6 +268,29 @@ jobs:
       - name: Plan Terraform
         run: terraform plan -var-file=dev_variables.tfvars -out=tfplan
 
+      - name: Write log
+        run: terraform show -no-color tfplan > terraform-plan-log.txt
+
+      - name: Comment plan on PR
+        # Only run this step for pull requests from the same repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
+          PR_NUMBER: ${{ github.event.pull_request.number }} # Pull request number to comment on
+        run: |
+          {
+            echo '### Terraform plan'
+            echo '<details><summary>Show full plan</summary>'
+            echo
+            echo '```hcl'
+            # Output the first 60000 characters of the plan log to avoid exceeding comment size limits
+            head -c 60000 terraform-plan-log.txt
+            echo '```'
+            echo '</details>'
+          } > comment.md
+          # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
+          gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
+
   terraform-prod:
     name: Deploy prod infrastructure with terraform
     runs-on: ubuntu-latest
@@ -309,27 +332,3 @@ jobs:
 
       - name: Apply Terraform
         run: terraform apply -var-file=prod_variables.tfvars -auto-approve
-        run: terraform plan -out=tfplan
-
-      - name: Write log
-        run: terraform show -no-color tfplan > terraform-plan-log.txt
-
-      - name: Comment plan on PR
-        # Only run this step for pull requests from the same repository
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
-          PR_NUMBER: ${{ github.event.pull_request.number }} # Pull request number to comment on
-        run: |
-          {
-            echo '### Terraform plan'
-            echo '<details><summary>Show full plan</summary>'
-            echo
-            echo '```hcl'
-            # Output the first 60000 characters of the plan log to avoid exceeding comment size limits
-            head -c 60000 terraform-plan-log.txt
-            echo '```'
-            echo '</details>'
-          } > comment.md
-          # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
-          gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
