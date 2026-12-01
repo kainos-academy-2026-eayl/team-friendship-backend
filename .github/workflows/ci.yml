@@ -33,6 +33,32 @@ jobs:
       - name: Test
         run: npm test
 
+  playwright:
+    name: Playwright tests
+    needs: terraform
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only run Playwright tests during a push to main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout to Playwright test repository
+        uses: actions/checkout@v4
+        with:
+          repository: kainos-academy-2026-eayl/team-friendship-test-harness
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }} # Use the GitHub token to authenticate with the test harness repository
+          persist-credentials: false # Do not persist the GitHub token in the repository's git config
+
+      - name: Install dependencies for Playwright tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        run: npx playwright test
+
   docker:
     name: Build docker image
     needs: test
