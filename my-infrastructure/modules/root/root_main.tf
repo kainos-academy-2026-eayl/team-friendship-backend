@@ -48,6 +48,10 @@ resource "azurerm_container_app_environment" "app" {
   name                = "team-friendship-container-app-env"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
+  workload_profile {
+    name = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 # backend container app
