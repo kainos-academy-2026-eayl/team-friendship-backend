@@ -34,6 +34,37 @@ jobs:
       - name: Test
         run: npm test
 
+  playwright:
+    name: Playwright tests
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RUN_PLAYWRIGHT_TESTS: "true" # Set "True" to run the tests or "False" to skip over
+
+    steps:
+      - name: Checkout to Playwright test repository
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }} # Runs on a push event OR if Playwright tests are enabled
+
+        uses: actions/checkout@v4
+        with:
+          repository: kainos-academy-2026-eayl/team-friendship-test-harness
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }} # Use the GitHub token to authenticate with the test harness repository
+          persist-credentials: false # Do not persist the GitHub token in the repository's git config
+
+      - name: Install dependencies for Playwright tests
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }}
+        run: npx playwright test
+
   docker:
     name: Build docker image
     needs: test
@@ -198,6 +229,10 @@ jobs:
     needs: resolve-frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions: # These permissions are needed to write the comment
+      contents: read
+      id-token: write
+      pull-requests: write
     env:
       CLIENT_ID: ${{ secrets.CLIENT_ID }}
       CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
@@ -274,3 +309,27 @@ jobs:
 
       - name: Apply Terraform
         run: terraform apply -var-file=prod_variables.tfvars -auto-approve
+        run: terraform plan -out=tfplan
+
+      - name: Write log
+        run: terraform show -no-color tfplan > terraform-plan-log.txt
+
+      - name: Comment plan on PR
+        # Only run this step for pull requests from the same repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
+          PR_NUMBER: ${{ github.event.pull_request.number }} # Pull request number to comment on
+        run: |
+          {
+            echo '### Terraform plan'
+            echo '<details><summary>Show full plan</summary>'
+            echo
+            echo '```hcl'
+            # Output the first 60000 characters of the plan log to avoid exceeding comment size limits
+            head -c 60000 terraform-plan-log.txt
+            echo '```'
+            echo '</details>'
+          } > comment.md
+          # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
+          gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
