@@ -197,7 +197,7 @@ jobs:
     needs: resolve-frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: # These permissions are needed to write the change log
+    permissions: # These permissions are needed to write the comment
       contents: read
       id-token: write
       pull-requests: write
@@ -215,7 +215,6 @@ jobs:
         working-directory: my-infrastructure/modules/root
     steps:
       - uses: actions/checkout@v4
-        with:
 
       - name: Log in to Azure
         run: >-
