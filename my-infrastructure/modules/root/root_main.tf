@@ -44,7 +44,7 @@ resource "azurerm_user_assigned_identity" "app" {
 }
 
 resource "azurerm_container_app_environment" "app" {
-  name                = var.environment
+  name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
