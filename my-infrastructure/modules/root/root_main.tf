@@ -89,7 +89,7 @@ resource "azurerm_container_app" "backend" {
       name   = "team-friendship-backend-container"
       image  = var.backend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
@@ -113,7 +113,7 @@ resource "azurerm_container_app" "backend" {
       name   = "postgres"
       image  = "postgres:17-alpine"
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name        = "POSTGRES_USER"
@@ -166,7 +166,7 @@ resource "azurerm_container_app" "frontend" {
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
   workload_profile_name = "Consumption"
-  
+
   identity {
     type         = "UserAssigned"
     identity_ids = [azurerm_user_assigned_identity.app.id]
@@ -195,7 +195,7 @@ resource "azurerm_container_app" "frontend" {
       name   = "team-friendship-frontend-container"
       image  = var.frontend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
