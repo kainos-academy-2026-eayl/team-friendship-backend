@@ -24,6 +24,16 @@ module "resource-group" {
   environment         = "dev"
 }
 
+# Create Azure log analytics workspace
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  #standard pay as you go tier
+  sku               = "PerGB2018"
+  retention_in_days = 30
+}
+
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
@@ -48,8 +58,9 @@ resource "azurerm_container_app_environment" "app" {
   name                = "team-friendship-container-app-env"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
+  logs_destination    = "azure-monitor"
   workload_profile {
-    name = "Consumption"
+    name                  = "Consumption"
     workload_profile_type = "Consumption"
   }
 }
@@ -61,6 +72,7 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
 
   ingress {
     external_enabled = false
@@ -90,7 +102,7 @@ resource "azurerm_container_app" "backend" {
       name   = "team-friendship-backend-container"
       image  = var.backend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
@@ -114,7 +126,7 @@ resource "azurerm_container_app" "backend" {
       name   = "postgres"
       image  = "postgres:17-alpine"
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name        = "POSTGRES_USER"
@@ -166,6 +178,7 @@ resource "azurerm_container_app" "frontend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
 
   identity {
     type         = "UserAssigned"
@@ -195,7 +208,7 @@ resource "azurerm_container_app" "frontend" {
       name   = "team-friendship-frontend-container"
       image  = var.frontend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
@@ -213,12 +226,55 @@ resource "azurerm_container_app" "frontend" {
   }
 }
 
-# Create Azure log analytics workspace
-resource "azurerm_log_analytics_workspace" "law" {
-  name                = "tfriendship-log-analytics-w"
-  location            = module.resource-group.location
-  resource_group_name = module.resource-group.resource_group_name
-  #standard pay as you go tier
-  sku               = "PerGB2018"
-  retention_in_days = 30
+
+# Configure diagnostic settings to send logs to the workspace
+#ContainerAppConsoleLogs — application stdout and stderr.
+#ContainerAppSystemLogs — platform and revision events.
+#ContainerAppHTTPLogs — ingress HTTP logs.
+
+resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
+  name                       = "diag-backend-container-app-to-law"
+  target_resource_id         = azurerm_container_app_environment.app.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+
+  # Send audit events
+  enabled_log {
+    category = "ContainerAppConsoleLogs"
+  }
+  enabled_log {
+    category = "ContainerAppHTTPLogs"
+  }
+  enabled_log {
+    category = "ContainerAppSystemLogs"
+  }
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
+  name                       = "diag-fe-container-app-to-law"
+  target_resource_id         = azurerm_container_app.frontend.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "container_app" {
+  name                       = "diag-container-app-to-law"
+  target_resource_id         = azurerm_container_app.backend.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
 }
