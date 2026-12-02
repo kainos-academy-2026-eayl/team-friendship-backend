@@ -19,8 +19,8 @@ provider "azurerm" {
 
 module "resource-group" {
   source              = "../resource-group"
-  resource_group_name = "team-friendship-prod-rg"
-  environment         = "dev"
+  resource_group_name = var.resource_group_name
+  environment         = var.environment
 }
 
 # Create Azure log analytics workspace
@@ -36,7 +36,7 @@ resource "azurerm_log_analytics_workspace" "law" {
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
-  name                = "team-friendship-prod-kv"
+  name                = var.key_vault_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   tenant_id           = data.azurerm_client_config.current.tenant_id
@@ -48,7 +48,178 @@ resource "azurerm_key_vault" "app" {
 }
 
 resource "azurerm_user_assigned_identity" "app" {
-  name                = "team-friendship-prod-uami"
+  name                = var.identity_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
+
+resource "azurerm_container_app_environment" "app" {
+  name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
+  resource_group_name = module.resource-group.resource_group_name
+  location            = module.resource-group.location
+  workload_profile {
+    name = "Consumption"
+    workload_profile_type = "Consumption"
+  }
+}
+
+# backend container app
+
+resource "azurerm_container_app" "backend" {
+  name                         = "team-friendship-backend-ca"
+  resource_group_name          = module.resource-group.resource_group_name
+  container_app_environment_id = azurerm_container_app_environment.app.id
+  revision_mode                = "Single"
+  workload_profile_name = "Consumption"
+  ingress {
+    external_enabled = false
+    target_port      = 3000
+    traffic_weight {
+
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.app.id]
+  }
+
+  registry {
+    server   = "acraiacademy26.azurecr.io"
+    identity = azurerm_user_assigned_identity.app.id
+  }
+
+  template {
+    min_replicas = 1
+    max_replicas = 1
+
+    container {
+      name   = "team-friendship-backend-container"
+      image  = "acraiacademy26.azurecr.io/team-friendship-backend:sha-166c1c4997daa738db0596aa419a261af511f5f6"
+      cpu    = 0.5
+      memory = "1Gi"
+
+      env {
+        name  = "PORT"
+        value = 3000
+      }
+      env {
+        name  = "HOST"
+        value = "0.0.0.0"
+      }
+      env {
+        name        = "JWT_ACCESS_SECRET"
+        secret_name = "jwt-access-secret-ref"
+      }
+      env {
+        name        = "DATABASE_URL"
+        secret_name = "database-url-ref"
+      }
+    }
+
+    container {
+      name   = "postgres"
+      image  = "postgres:17-alpine"
+      cpu    = 0.5
+      memory = "1Gi"
+
+      env {
+        name        = "POSTGRES_USER"
+        secret_name = "postgres-user"
+      }
+
+      env {
+        name        = "POSTGRES_PASSWORD"
+        secret_name = "postgres-password"
+      }
+
+      env {
+        name  = "POSTGRES_DB"
+        value = var.db_name
+      }
+
+    }
+  }
+
+  secret {
+    name                = "jwt-access-secret-ref"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/JWT-ACCESS-SECRET"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
+  secret {
+    name                = "database-url-ref"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/DATABASE-URL"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
+  secret {
+    name                = "postgres-user"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-USER"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
+  secret {
+    name                = "postgres-password"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-PASSWORD"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+}
+
+# frontend container app
+
+resource "azurerm_container_app" "frontend" {
+  name                         = "team-friendship-frontend-ca"
+  resource_group_name          = module.resource-group.resource_group_name
+  container_app_environment_id = azurerm_container_app_environment.app.id
+  revision_mode                = "Single"
+  workload_profile_name = "Consumption"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.app.id]
+  }
+
+  registry {
+    server   = "acraiacademy26.azurecr.io"
+    identity = azurerm_user_assigned_identity.app.id
+  }
+
+  ingress {
+    external_enabled = true
+    target_port      = 8000
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  template {
+    min_replicas = 1
+    max_replicas = 1
+
+    container {
+      name   = "team-friendship-frontend-container"
+      image  = "acraiacademy26.azurecr.io/team-friendship-frontend:sha-64a7503418b138a31d8b63bfb1f477d491609e67"
+      cpu    = 0.5
+      memory = "1Gi"
+
+      env {
+        name  = "PORT"
+        value = 8000
+      }
+      env {
+        name  = "HOST"
+        value = "0.0.0.0"
+      }
+      env {
+        name  = "BACKEND_URL"
+        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
+      }
+    }
+  }
+}
+
