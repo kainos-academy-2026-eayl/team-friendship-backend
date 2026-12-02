@@ -60,7 +60,7 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-
+  workload_profile_name = "Consumption"
   ingress {
     external_enabled = false
     target_port      = 3000
@@ -165,7 +165,8 @@ resource "azurerm_container_app" "frontend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-
+  workload_profile_name = "Consumption"
+  
   identity {
     type         = "UserAssigned"
     identity_ids = [azurerm_user_assigned_identity.app.id]
