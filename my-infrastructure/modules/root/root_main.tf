@@ -17,6 +17,11 @@ provider "azurerm" {
   features {}
 }
 
+moved {
+  from = azurerm_user_assigned_identity.app
+  to = azurerm_user_assigned_identity.app[0]
+}
+
 module "resource-group" {
   source              = "../resource-group"
   resource_group_name = var.resource_group_name
@@ -48,13 +53,14 @@ resource "azurerm_key_vault" "app" {
 }
 
 resource "azurerm_user_assigned_identity" "app" {
+  count = var.enable_app_stack ? 1 : 0
   name                = var.identity_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
 
 resource "azurerm_container_app_environment" "app" {
-  name                = "dev" == "dev" ? "team-friendship-container-app-env" : var.environment
+  name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   workload_profile {
@@ -66,6 +72,7 @@ resource "azurerm_container_app_environment" "app" {
 # backend container app
 
 resource "azurerm_container_app" "backend" {
+  count = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-backend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
@@ -83,12 +90,12 @@ resource "azurerm_container_app" "backend" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
+    identity_ids = [azurerm_user_assigned_identity.app[0].id]
   }
 
   registry {
-    server   = "acraiacademy26.azurecr.io"
-    identity = azurerm_user_assigned_identity.app.id
+    server   = var.acr_login_server
+    identity = azurerm_user_assigned_identity.app[0].id
   }
 
   template {
@@ -97,7 +104,7 @@ resource "azurerm_container_app" "backend" {
 
     container {
       name   = "team-friendship-backend-container"
-      image  = "acraiacademy26.azurecr.io/team-friendship-backend:sha-166c1c4997daa738db0596aa419a261af511f5f6"
+      image  = var.backend_image
       cpu    = 0.5
       memory = "1Gi"
 
@@ -146,31 +153,32 @@ resource "azurerm_container_app" "backend" {
   secret {
     name                = "jwt-access-secret-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/JWT-ACCESS-SECRET"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "database-url-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/DATABASE-URL"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "postgres-user"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-USER"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "postgres-password"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-PASSWORD"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 }
 
 # frontend container app
 
 resource "azurerm_container_app" "frontend" {
+  count = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-frontend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
@@ -179,12 +187,12 @@ resource "azurerm_container_app" "frontend" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
+    identity_ids = [azurerm_user_assigned_identity.app[0].id]
   }
 
   registry {
-    server   = "acraiacademy26.azurecr.io"
-    identity = azurerm_user_assigned_identity.app.id
+    server   = var.acr_login_server
+    identity = azurerm_user_assigned_identity.app[0].id
   }
 
   ingress {
@@ -203,7 +211,7 @@ resource "azurerm_container_app" "frontend" {
 
     container {
       name   = "team-friendship-frontend-container"
-      image  = "acraiacademy26.azurecr.io/team-friendship-frontend:sha-64a7503418b138a31d8b63bfb1f477d491609e67"
+      image  = var.frontend_image
       cpu    = 0.5
       memory = "1Gi"
 
@@ -217,7 +225,7 @@ resource "azurerm_container_app" "frontend" {
       }
       env {
         name  = "BACKEND_URL"
-        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
+        value = "https://${azurerm_container_app.backend[0].ingress[0].fqdn}"
       }
     }
   }
