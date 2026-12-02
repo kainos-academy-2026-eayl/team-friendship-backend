@@ -225,10 +225,10 @@ jobs:
         run: terraform validate
 
       - name: Plan Terraform
-        run: terraform plan -var-file=dev_variables.tfvars
+        run: terraform plan -var-file=dev.tfvars
 
       - name: Apply Terraform
-        run: terraform apply -var-file=dev_variables.tfvars -auto-approve
+        run: terraform apply -var-file=dev.tfvars -auto-approve
 
   terraform-plan:
     name: Plan terraform
@@ -272,7 +272,7 @@ jobs:
         run: terraform init
 
       - name: Plan Terraform
-        run: terraform plan -var-file=dev_variables.tfvars -out=tfplan
+        run: terraform plan -var-file=dev.tfvars -out=tfplan
 
       - name: Write log
         run: terraform show -no-color tfplan > terraform-plan-log.txt
@@ -335,10 +335,10 @@ jobs:
         run: terraform validate
 
       - name: Plan Terraform
-        run: terraform plan -var-file=prod_variables.tfvars
+        run: terraform plan -var-file=prod.tfvars
 
       - name: Apply Terraform
-        run: terraform apply -var-file=prod_variables.tfvars -auto-approve
+        run: terraform apply -var-file=prod.tfvars -auto-approve
 
   terraform-prod-plan:
     name: Plan prod terraform
@@ -383,7 +383,7 @@ jobs:
         run: terraform init -backend-config="resource_group_name=team-friendship-prod-tfstate-rg" -backend-config="storage_account_name=teamfriendshipprodstate" -backend-config="container_name=prodtfstate"
 
       - name: Plan Terraform
-        run: terraform plan -var-file=prod_variables.tfvars -out=tfplan
+        run: terraform plan -var-file=prod.tfvars -out=tfplan
 
       - name: Write log
         run: terraform show -no-color tfplan > terraform-plan-log.txt
