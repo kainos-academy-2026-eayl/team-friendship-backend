@@ -59,6 +59,10 @@ resource "azurerm_container_app_environment" "app" {
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   logs_destination    = "azure-monitor"
+  workload_profile {
+    name = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 # backend container app

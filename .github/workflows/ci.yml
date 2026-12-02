@@ -33,6 +33,37 @@ jobs:
       - name: Test
         run: npm test
 
+  playwright:
+    name: Playwright tests
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RUN_PLAYWRIGHT_TESTS: "true" # Set "True" to run the tests or "False" to skip over
+
+    steps:
+      - name: Checkout to Playwright test repository
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }} # Runs on a push event OR if Playwright tests are enabled
+
+        uses: actions/checkout@v4
+        with:
+          repository: kainos-academy-2026-eayl/team-friendship-test-harness
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }} # Use the GitHub token to authenticate with the test harness repository
+          persist-credentials: false # Do not persist the GitHub token in the repository's git config
+
+      - name: Install dependencies for Playwright tests
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        if: ${{ env.RUN_PLAYWRIGHT_TESTS == 'true' || github.event_name == 'push' }}
+        run: npx playwright test
+
   docker:
     name: Build docker image
     needs: test
