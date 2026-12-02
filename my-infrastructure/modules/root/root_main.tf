@@ -68,6 +68,7 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
+  workload_profile_name = "Consumption"
 
   ingress {
     external_enabled = false
@@ -97,7 +98,7 @@ resource "azurerm_container_app" "backend" {
       name   = "team-friendship-backend-container"
       image  = var.backend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
@@ -121,7 +122,7 @@ resource "azurerm_container_app" "backend" {
       name   = "postgres"
       image  = "postgres:17-alpine"
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name        = "POSTGRES_USER"
@@ -173,6 +174,7 @@ resource "azurerm_container_app" "frontend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
+  workload_profile_name = "Consumption"
 
   identity {
     type         = "UserAssigned"
@@ -202,7 +204,7 @@ resource "azurerm_container_app" "frontend" {
       name   = "team-friendship-frontend-container"
       image  = var.frontend_image
       cpu    = 0.5
-      memory = "1.0Gi"
+      memory = "1Gi"
 
       env {
         name  = "PORT"
@@ -230,6 +232,7 @@ resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
   name                       = "diag-backend-container-app-to-law"
   target_resource_id         = azurerm_container_app_environment.app.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
 
   # Send audit events
   enabled_log {
