@@ -23,6 +23,16 @@ module "resource-group" {
   environment         = var.environment
 }
 
+# Create Azure log analytics workspace
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  #standard pay as you go tier
+  sku               = "PerGB2018"
+  retention_in_days = 30
+}
+
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
@@ -47,8 +57,9 @@ resource "azurerm_container_app_environment" "app" {
   name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
+  logs_destination    = "azure-monitor"
   workload_profile {
-    name = "Consumption"
+    name                  = "Consumption"
     workload_profile_type = "Consumption"
   }
 }
@@ -213,12 +224,55 @@ resource "azurerm_container_app" "frontend" {
   }
 }
 
-# Create Azure log analytics workspace
-resource "azurerm_log_analytics_workspace" "law" {
-  name                = "tfriendship-log-analytics-w"
-  location            = module.resource-group.location
-  resource_group_name = module.resource-group.resource_group_name
-  #standard pay as you go tier
-  sku               = "PerGB2018"
-  retention_in_days = 30
+
+# Configure diagnostic settings to send logs to the workspace
+#ContainerAppConsoleLogs — application stdout and stderr.
+#ContainerAppSystemLogs — platform and revision events.
+#ContainerAppHTTPLogs — ingress HTTP logs.
+
+resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
+  name                       = "diag-backend-container-app-to-law"
+  target_resource_id         = azurerm_container_app_environment.app.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+
+  # Send audit events
+  enabled_log {
+    category = "ContainerAppConsoleLogs"
+  }
+  enabled_log {
+    category = "ContainerAppHTTPLogs"
+  }
+  enabled_log {
+    category = "ContainerAppSystemLogs"
+  }
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
+  name                       = "diag-fe-container-app-to-law"
+  target_resource_id         = azurerm_container_app.frontend.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "container_app" {
+  name                       = "diag-container-app-to-law"
+  target_resource_id         = azurerm_container_app.backend.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
 }
