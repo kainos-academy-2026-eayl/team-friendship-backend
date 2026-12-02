@@ -60,7 +60,7 @@ resource "azurerm_container_app_environment" "app" {
   location            = module.resource-group.location
   logs_destination    = "azure-monitor"
   workload_profile {
-    name = "Consumption"
+    name                  = "Consumption"
     workload_profile_type = "Consumption"
   }
 }
@@ -72,7 +72,7 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-  workload_profile_name = "Consumption"
+  workload_profile_name        = "Consumption"
 
   ingress {
     external_enabled = false
@@ -178,7 +178,7 @@ resource "azurerm_container_app" "frontend" {
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-  workload_profile_name = "Consumption"
+  workload_profile_name        = "Consumption"
 
   identity {
     type         = "UserAssigned"
@@ -243,11 +243,10 @@ resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
     category = "ContainerAppConsoleLogs"
   }
   enabled_log {
-    category = "ContainerAppSystemLogs"
-  }
-
-  enabled_log {
     category = "ContainerAppHTTPLogs"
+  }
+  enabled_log {
+    category = "ContainerAppSystemLogs"
   }
 
   # Send metrics
