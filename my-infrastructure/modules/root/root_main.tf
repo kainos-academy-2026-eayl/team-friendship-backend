@@ -279,10 +279,11 @@ resource "azurerm_monitor_diagnostic_setting" "container_app" {
   }
 }
 
+
 # creating azure storage account for workbook
 
 resource "azurerm_storage_account" "sa" {
-  name                     = "sa-workbook"
+  name                     = "tf-sa-workbook"
   resource_group_name      = module.resource-group.resource_group_name
   location                 = module.resource-group.location
   account_tier             = "Standard"
@@ -295,7 +296,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   name                = "85b3e8bb-fc93-40be-83f2-98f6bec18ba0"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
-  display_name        = "Monitoring"
+  display_name        = "tf-dev-monitoring"
   source_id           = lower(azurerm_log_analytics_workspace.log_analytics.id)
 
   data_json = jsonencode(templatefile("${path.module}/workbook.json", {
