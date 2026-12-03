@@ -17,11 +17,15 @@ provider "azurerm" {
   features {}
 }
 
-module "resource-group" {
-  source = "../resource-group"
+moved {
+  from = azurerm_user_assigned_identity.app
+  to = azurerm_user_assigned_identity.app[0]
+}
 
-  resource_group_name = "team-friendship-rg"
-  environment         = "dev"
+module "resource-group" {
+  source              = "../resource-group"
+  resource_group_name = var.resource_group_name
+  environment         = var.environment
 }
 
 # Create Azure log analytics workspace
@@ -37,7 +41,7 @@ resource "azurerm_log_analytics_workspace" "law" {
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
-  name                = "team-friendship-kv"
+  name                = var.key_vault_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   tenant_id           = data.azurerm_client_config.current.tenant_id
@@ -49,18 +53,18 @@ resource "azurerm_key_vault" "app" {
 }
 
 resource "azurerm_user_assigned_identity" "app" {
-  name                = "team-friendship-uami"
+  count = 1
+  name                = var.identity_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
 
 resource "azurerm_container_app_environment" "app" {
-  name                = "team-friendship-container-app-env"
+  name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
-  logs_destination    = "azure-monitor"
   workload_profile {
-    name                  = "Consumption"
+    name = "Consumption"
     workload_profile_type = "Consumption"
   }
 }
@@ -68,12 +72,12 @@ resource "azurerm_container_app_environment" "app" {
 # backend container app
 
 resource "azurerm_container_app" "backend" {
+  count = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-backend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-  workload_profile_name        = "Consumption"
-
+  workload_profile_name = "Consumption"
   ingress {
     external_enabled = false
     target_port      = 3000
@@ -86,12 +90,12 @@ resource "azurerm_container_app" "backend" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
+    identity_ids = [azurerm_user_assigned_identity.app[0].id]
   }
 
   registry {
     server   = var.acr_login_server
-    identity = azurerm_user_assigned_identity.app.id
+    identity = azurerm_user_assigned_identity.app[0].id
   }
 
   template {
@@ -149,45 +153,46 @@ resource "azurerm_container_app" "backend" {
   secret {
     name                = "jwt-access-secret-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/JWT-ACCESS-SECRET"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "database-url-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/DATABASE-URL"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "postgres-user"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-USER"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 
   secret {
     name                = "postgres-password"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-PASSWORD"
-    identity            = azurerm_user_assigned_identity.app.id
+    identity            = azurerm_user_assigned_identity.app[0].id
   }
 }
 
 # frontend container app
 
 resource "azurerm_container_app" "frontend" {
+  count = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-frontend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
-  workload_profile_name        = "Consumption"
+  workload_profile_name = "Consumption"
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
+    identity_ids = [azurerm_user_assigned_identity.app[0].id]
   }
 
   registry {
     server   = var.acr_login_server
-    identity = azurerm_user_assigned_identity.app.id
+    identity = azurerm_user_assigned_identity.app[0].id
   }
 
   ingress {
@@ -220,7 +225,7 @@ resource "azurerm_container_app" "frontend" {
       }
       env {
         name  = "BACKEND_URL"
-        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
+        value = "https://${azurerm_container_app.backend[0].ingress[0].fqdn}"
       }
     }
   }
@@ -233,6 +238,7 @@ resource "azurerm_container_app" "frontend" {
 #ContainerAppHTTPLogs — ingress HTTP logs.
 
 resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
+  count = var.enable_app_stack ? 1 : 0
   name                       = "diag-backend-container-app-to-law"
   target_resource_id         = azurerm_container_app_environment.app.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
@@ -257,8 +263,9 @@ resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
 
 # Configure diagnostic settings to send logs to the workspace
 resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
+  count = var.enable_app_stack ? 1 : 0
   name                       = "diag-fe-container-app-to-law"
-  target_resource_id         = azurerm_container_app.frontend.id
+  target_resource_id         = azurerm_container_app.frontend[0].id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
   # Send metrics
@@ -269,8 +276,9 @@ resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
 
 # Configure diagnostic settings to send logs to the workspace
 resource "azurerm_monitor_diagnostic_setting" "container_app" {
+  count = var.enable_app_stack ? 1 : 0
   name                       = "diag-container-app-to-law"
-  target_resource_id         = azurerm_container_app.backend.id
+  target_resource_id         = azurerm_container_app.backend[0].id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
   # Send metrics
