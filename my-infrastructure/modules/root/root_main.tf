@@ -305,3 +305,52 @@ resource "azurerm_application_insights_workbook" "monitoring" {
     "hidden-link:${lower(azurerm_log_analytics_workspace.law.id)}" = "Resource"
   }
 }
+
+# monitering and alerts
+
+resource "azurerm_monitor_action_group" "main" {
+  name                = "team-friendship-alerts"
+  resource_group_name = module.resource-group.resource_group_name
+  short_name          = "tf-alerts"
+
+  email_receiver {
+    name          = "team-email"
+    email_address = "eva.rouffet@kainos.com"
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "azure_monitor" {
+  name                = "azure_monitor"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_log_analytics_workspace.law.id]
+
+  criteria {
+    metric_namespace = "microsoft.operationalinsights/workspaces"
+    metric_name      = "Total Collisions"
+    aggregation      = "Average"
+    operator         = ">"
+    threshold        = 15
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "azure_monitor" {
+  name                = "azure_monitor"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_log_analytics_workspace.law.id]
+
+  criteria {
+    metric_namespace = "microsoft.operationalinsights/workspaces"
+    metric_name      = "Event"
+    aggregation      = "Average"
+    operator         = ">"
+    threshold        = 5
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
