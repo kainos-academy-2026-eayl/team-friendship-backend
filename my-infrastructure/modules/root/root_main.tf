@@ -1,3 +1,7 @@
+terraform {
+  backend "azurerm" {}
+}
+
 resource "azurerm_container_app_environment" "app" {
   name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
@@ -167,9 +171,6 @@ resource "azurerm_container_app" "frontend" {
     }
   }
 }
-
-
-
 
 # Configure diagnostic settings to send logs to the workspace
 #ContainerAppConsoleLogs — application stdout and stderr.
