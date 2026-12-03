@@ -259,3 +259,53 @@ This API is called **server-to-server** by the server-rendered frontend, never d
 **`EADDRINUSE`** — another process is already using that port. Stop it, or change `PORT` in `.env`.
 
 **`npm start` fails with a missing file** — run `npm run build` first to generate `dist/`.
+
+## Monitering
+
+### metric configuration:
+
+https://learn.microsoft.com/en-us/azure/container-apps/metrics
+https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-operationalinsights-workspaces-metrics
+
+### workbooks:
+
+https://learn.microsoft.com/en-us/azure/azure-monitor/visualize/workbooks-automate
+https://docs.azure.cn/en-us/azure-monitor/visualize/workbooks-create-workbook
+https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/application_insights_workbook_template
+https://olehrechukh.github.io/personal-blog/blog/azure-workbooks/
+
+### overview with examples:
+
+https://oneuptime.com/blog/post/2026-02-23-how-to-create-azure-log-analytics-workspaces-in-terraform/view
+template for applications insight workbook = https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json
+
+### grafana:
+
+https://jamescook.dev/how-to-deploy-grafana-on-azure-using-terraform
+https://grafana.com/tutorials/grafana-fundamentals/
+https://grafana.com/docs/grafana-cloud/learn-and-build/as-code/terraform/
+https://learn.microsoft.com/en-us/azure/managed-grafana/overview
+
+### azure alerts:
+
+https://www.geeksforgeeks.org/devops/create-azure-alerts-using-terraform/
+https://oneuptime.com/blog/post/2026-02-16-how-to-configure-azure-monitor-alerts-and-action-groups-with-terraform/view
+
+resource "azurerm_monitor_metric_alert" "azure_monitor" {
+name = "azure_monitor"
+resource_group_name = "<resource_group_name>"
+scopes = ["<resource_id_of_the_monitored_resource>"]
+descripton = text
+
+criteria {
+metric_namespace = "<metric_namespace>"
+metric_name = "<metric_name>"
+aggregation = "<aggregation_function>"
+operator = "<comparison_operator>"
+threshold = <threshold_value>
+}
+
+action {
+action_group_id = "<action_group_id>"
+}
+}
