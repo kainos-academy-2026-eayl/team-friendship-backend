@@ -53,6 +53,7 @@ resource "azurerm_container_app_environment" "app" {
   name                = var.environment == "dev" ? "team-friendship-container-app-env" : var.environment
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
+  logs_destination    = "azure-monitor"
   workload_profile {
     name                  = "Consumption"
     workload_profile_type = "Consumption"
@@ -237,11 +238,11 @@ resource "azurerm_log_analytics_workspace" "law" {
 #ContainerAppHTTPLogs — ingress HTTP logs.
 
 resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
-  count                      = var.enable_app_stack ? 1 : 0
-  name                       = "diag-container-app-env-to-law"
-  target_resource_id         = azurerm_container_app_environment.app.id
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
-
+  count                          = var.enable_app_stack ? 1 : 0
+  name                           = "diag-container-app-env-to-law"
+  target_resource_id             = azurerm_container_app_environment.app.id
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
+  log_analytics_destination_type = "Dedicated"
 
   # Send audit events
   enabled_log {
@@ -267,7 +268,7 @@ resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
   target_resource_id         = azurerm_container_app.frontend[0].id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
-  # Send metrics
+  # Send all metrics
   enabled_metric {
     category = "AllMetrics"
   }
@@ -280,7 +281,7 @@ resource "azurerm_monitor_diagnostic_setting" "container_app" {
   target_resource_id         = azurerm_container_app.backend.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
-  # Send metrics
+  # Send all metrics
   enabled_metric {
     category = "AllMetrics"
   }
@@ -292,14 +293,15 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   name                = "85b3e8bb-fc93-40be-83f2-98f6bec18ba0"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
-  display_name        = "tf-dev-monitoring"
+  display_name        = "tf-${var.environment}-monitoring"
   source_id           = lower(azurerm_log_analytics_workspace.law.id)
 
-  data_json = templatefile("../monitering/workbook.json", {
+  # calls on the template in monitering folder
+  data_json = templatefile("${path.module}/../monitering/workbook.json", {
     log_analytics_workspace_id = lower(azurerm_log_analytics_workspace.law.id)
-    fallbackResourceIds        = [lower(azurerm_log_analytics_workspace.law.id)]
   })
 
+  # apply tags for hidden link to the log analytics workspace
   tags = {
     "hidden-link:${lower(azurerm_log_analytics_workspace.law.id)}" = "Resource"
   }
@@ -307,6 +309,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
 
 # monitering and alerts
 # create action group for alerts
+# the action group does the actions when the criteria that defines alerts are met
 resource "azurerm_monitor_action_group" "main" {
   name                = "team-friendship-alerts"
   resource_group_name = module.resource-group.resource_group_name
@@ -318,18 +321,80 @@ resource "azurerm_monitor_action_group" "main" {
   }
 }
 
-#set up alert for total collisions going above 15
-resource "azurerm_monitor_metric_alert" "azure_monitor_collisions" {
-  name                = "azure_monitor_collisions"
+# Application Insights for monitoring
+resource "azurerm_application_insights" "monitoring" {
+  name                = "tf-${var.environment}-monitoring"
+  location            = module.resource-group.location
   resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_log_analytics_workspace.law.id]
+  workspace_id        = azurerm_log_analytics_workspace.law.id
+  application_type    = "web"
+}
+
+# Frontend availability test using Appl Insights standard web test
+resource "azurerm_application_insights_standard_web_test" "frontend" {
+  name                    = "tf-${var.environment}-frontend-availability"
+  location                = module.resource-group.location
+  resource_group_name     = module.resource-group.resource_group_name
+  application_insights_id = azurerm_application_insights.monitoring.id
+  # locations the test runs from 
+  geo_locations = ["emea-gb-db3-azr", "emea-nl-ams-azr", "emea-fr-pra-edge", "us-va-ash-azr", "us-il-ch1-azr"]
+  frequency     = 300
+  timeout       = 30
+  retry_enabled = true
+
+  request {
+    url                              = "https://${azurerm_container_app.frontend[0].ingress[0].fqdn}/home"
+    parse_dependent_requests_enabled = false
+  }
+
+  validation_rules {
+    expected_status_code = 200
+    ssl_check_enabled    = true
+  }
+}
+
+# metric alert - structure in README
+
+resource "azurerm_monitor_metric_alert" "frontend_availability" {
+  name                = "tf-${var.environment}-frontend-unavailable"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_application_insights_standard_web_test.frontend.id, azurerm_application_insights.monitoring.id]
+  description         = "Frontend availability test - if it has failed from at least three locations."
+
+  # decides when the frontend alert will happen based on defined criterai
+  application_insights_web_test_location_availability_criteria {
+    web_test_id  = azurerm_application_insights_standard_web_test.frontend.id
+    component_id = azurerm_application_insights.monitoring.id
+    # defines it as 3 failed connections from different locations
+    failed_location_count = 3
+  }
+  action {
+    # the action that is taken when the availability cruteria is met
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
+
+# metric alerts - structure in README
+
+resource "azurerm_monitor_metric_alert" "http_errors_be" {
+  name                = "tf-${var.environment}-backend-http-5xx"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_container_app.backend.id]
+  description         = "Alert for if there are more than five HTTP 5xx responses in five minutes."
 
   criteria {
-    metric_namespace = "microsoft.operationalinsights/workspaces"
-    metric_name      = "Total Collisions"
-    aggregation      = "Average"
-    operator         = ">"
-    threshold        = 15
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "Requests"
+    aggregation      = "Total"
+    operator         = "GreaterThan"
+    threshold        = 5
+
+    # filters out everything but 5xx requests - request reaches server but couldn't complete it
+    dimension {
+      name     = "statusCodeCategory"
+      operator = "Include"
+      values   = ["5xx"]
+    }
   }
 
   action {
@@ -337,18 +402,63 @@ resource "azurerm_monitor_metric_alert" "azure_monitor_collisions" {
   }
 }
 
-#set up alert for events going above 5 - used to test alerting mechanism
-resource "azurerm_monitor_metric_alert" "azure_monitor_events" {
-  name                = "azure_monitor_events"
+resource "azurerm_monitor_metric_alert" "http_errors_fe" {
+  name                = "tf-${var.environment}-frontend-http-5xx"
   resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_log_analytics_workspace.law.id]
+  scopes              = [azurerm_container_app.frontend.id]
+  description         = "More than five HTTP 5xx responses in five minutes."
+
+  # criteria defining if total requests are more than 5
+  criteria {
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "Requests"
+    aggregation      = "Total"
+    operator         = "GreaterThan"
+    threshold        = 5
+
+    dimension {
+      name     = "statusCodeCategory"
+      operator = "Include"
+      values   = ["5xx"]
+    }
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "cpu_usage_be" {
+  name                = "tf-${var.environment}-backend-high-cpu"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_container_app.backend.id]
+  description         = "Average CPU usage is bigger than 85 percent for 5 min."
 
   criteria {
-    metric_namespace = "microsoft.operationalinsights/workspaces"
-    metric_name      = "ExportFailed"
-    aggregation      = "Total(sum)"
-    operator         = ">"
-    threshold        = 5
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "CpuPercentage"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 85
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "memory_usage_be" {
+  name                = "tf-${var.environment}-backend-high-memory"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [azurerm_container_app.backend.id]
+  description         = "Average memory usage exceeds 85 percent for five minutes."
+
+  criteria {
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "MemoryPercentage"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 85
   }
 
   action {
