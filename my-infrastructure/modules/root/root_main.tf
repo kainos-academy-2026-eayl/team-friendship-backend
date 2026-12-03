@@ -345,8 +345,8 @@ resource "azurerm_monitor_metric_alert" "azure_monitor_events" {
 
   criteria {
     metric_namespace = "microsoft.operationalinsights/workspaces"
-    metric_name      = "Event"
-    aggregation      = "Average"
+    metric_name      = "ExportFailed"
+    aggregation      = "Total(sum)"
     operator         = ">"
     threshold        = 5
   }
