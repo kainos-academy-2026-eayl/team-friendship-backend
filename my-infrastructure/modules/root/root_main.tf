@@ -278,3 +278,31 @@ resource "azurerm_monitor_diagnostic_setting" "container_app" {
     category = "AllMetrics"
   }
 }
+
+# creating azure storage account for workbook
+
+resource "azurerm_storage_account" "sa" {
+  name                     = "sa-workbook"
+  resource_group_name      = module.resource-group.resource_group_name
+  location                 = module.resource-group.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+}
+
+# creating azure workbook
+
+resource "azurerm_application_insights_workbook" "monitoring" {
+  name                = "85b3e8bb-fc93-40be-83f2-98f6bec18ba0"
+  resource_group_name = module.resource-group.resource_group_name
+  location            = module.resource-group.location
+  display_name        = "Monitoring"
+  source_id           = lower(azurerm_log_analytics_workspace.log_analytics.id)
+
+  data_json = jsonencode(templatefile("${path.module}/workbook.json", {
+    fallbackResourceId = "/subscriptions/${data.azurerm_subscription.current.subscription_id}/resourcegroups/${module.resource-group.resource_group_name}/providers/microsoft.operationalinsights/workspaces/${azurerm_log_analytics_workspace.log_analytics.name}"
+  }))
+
+  tags = {
+    "hidden-link:" = "Resource"
+  }
+}
