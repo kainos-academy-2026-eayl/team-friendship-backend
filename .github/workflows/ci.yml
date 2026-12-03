@@ -269,7 +269,12 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init
+        run: |
+          terraform init -input=false \
+          -backend-config="resource_group_name=team-friendship-tfstate-rg" \
+          -backend-config="storage_account_name=teamfriendshiptfstate" \
+          -backend-config="container_name=tfstate" \
+          -backend-config="key=root.terraform.tfstate"
 
       - name: Plan Terraform
         run: terraform plan -var-file=dev_variables.tfvars -out=tfplan
