@@ -288,11 +288,11 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   display_name        = "tf-dev-monitoring"
   source_id           = lower(azurerm_log_analytics_workspace.law.id)
 
-  data_json = jsonencode(templatefile("workbook/workbook.json", {
-    fallbackResourceId = "/subscriptions/${data.azurerm_subscription.current.subscription_id}/resourcegroups/${module.resource-group.resource_group_name}/providers/microsoft.operationalinsights/workspaces/${azurerm_log_analytics_workspace.log_analytics.name}"
-  }))
+  data_json = templatefile("${path.module}/../workbook/workbook.json", {
+    log_analytics_workspace_id = lower(azurerm_log_analytics_workspace.law.id)
+  })
 
   tags = {
-    "hidden-link:" = "Resource"
+    "hidden-link:${lower(azurerm_log_analytics_workspace.law.id)}" = "Resource"
   }
 }
