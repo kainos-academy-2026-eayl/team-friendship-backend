@@ -56,6 +56,52 @@
         }
       },
       "name": "Events"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(30m)\n| summarize LogCount = count() by bin(TimeGenerated, 1m), ContainerName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "color": "magenta",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - 3"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| where Stream =~ \"stderr\"\n| summarize LogCount = count() by bin(TimeGenerated, 30m), ContainerName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "Error output by container",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      },
+      "name": "query - 4"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| summarize LogCount = count() by bin(TimeGenerated, 30m), RevisionName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "Log volume by revision",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - 6"
     }
   ],
   "fallbackResourceIds": ["${log_analytics_workspace_id}"],
