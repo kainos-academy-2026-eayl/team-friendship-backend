@@ -3,6 +3,17 @@ variable "resource_group_name" {
   type        = string
 }
 
+variable "resource_name" {
+  description = "Prefix for application resource names."
+  type        = string
+  default     = "team-friendship"
+}
+
+variable "key_vault_name" {
+  description = "Globally unique Azure Key Vault name for this environment."
+  type        = string
+}
+
 variable "backend_image" {
   description = "Docker image for the backend container."
   type        = string

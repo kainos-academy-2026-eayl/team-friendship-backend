@@ -26,7 +26,7 @@ module "resource-group" {
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
-  name                = "team-friendship-kv"
+  name                = var.key_vault_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   tenant_id           = data.azurerm_client_config.current.tenant_id
@@ -38,13 +38,13 @@ resource "azurerm_key_vault" "app" {
 }
 
 resource "azurerm_user_assigned_identity" "app" {
-  name                = "team-friendship-uami"
+  name                = "${var.resource_name}-uami"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
 
 resource "azurerm_container_app_environment" "app" {
-  name                = "team-friendship-container-app-env"
+  name                = "${var.resource_name}-container-app-env"
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
 }
@@ -52,7 +52,7 @@ resource "azurerm_container_app_environment" "app" {
 # backend container app
 
 resource "azurerm_container_app" "backend" {
-  name                         = "team-friendship-backend-ca"
+  name                         = "${var.resource_name}-backend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
@@ -157,7 +157,7 @@ resource "azurerm_container_app" "backend" {
 # frontend container app
 
 resource "azurerm_container_app" "frontend" {
-  name                         = "team-friendship-frontend-ca"
+  name                         = "${var.resource_name}-frontend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   revision_mode                = "Single"
