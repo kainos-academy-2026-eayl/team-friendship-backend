@@ -53,7 +53,7 @@ resource "azurerm_key_vault" "app" {
 }
 
 resource "azurerm_user_assigned_identity" "app" {
-  count = var.enable_app_stack ? 1 : 0
+  count = 1
   name                = var.identity_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
