@@ -1,3 +1,8 @@
+variable "resource_group_name" {
+  description = "Name of the application resource group for this environment."
+  type        = string
+}
+
 variable "backend_image" {
   description = "Docker image for the backend container."
   type        = string

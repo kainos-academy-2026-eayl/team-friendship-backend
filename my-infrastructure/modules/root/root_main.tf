@@ -20,8 +20,7 @@ provider "azurerm" {
 module "resource-group" {
   source = "../resource-group"
 
-  resource_group_name = "team-friendship-rg"
-  environment         = "dev"
+  resource_group_name = var.resource_group_name
 }
 
 data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
