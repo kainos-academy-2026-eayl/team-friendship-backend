@@ -1,5 +1,49 @@
 terraform {
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+  }
+
   backend "azurerm" {}
+}
+
+provider "azurerm" {
+  features {}
+}
+
+module "resource-group" {
+  source              = "../resource-group"
+  resource_group_name = var.resource_group_name
+  environment         = var.environment
+}
+
+data "azurerm_client_config" "current" {}
+
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+}
+
+resource "azurerm_key_vault" "app" {
+  name                       = var.key_vault_name
+  resource_group_name        = module.resource-group.resource_group_name
+  location                   = module.resource-group.location
+  tenant_id                  = data.azurerm_client_config.current.tenant_id
+  sku_name                   = "standard"
+  rbac_authorization_enabled = true
+  soft_delete_retention_days  = 90
+  purge_protection_enabled   = true
+}
+
+resource "azurerm_user_assigned_identity" "app" {
+  name                = var.identity_name
+  resource_group_name = module.resource-group.resource_group_name
+  location            = module.resource-group.location
 }
 
 resource "azurerm_container_app_environment" "app" {
@@ -166,7 +210,7 @@ resource "azurerm_container_app" "frontend" {
       }
       env {
         name  = "BACKEND_URL"
-        value = "https://${azurerm_container_app.backend.ingress.fqdn}"
+        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
       }
     }
   }
