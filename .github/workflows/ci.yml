@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options:
+          - plan
+          - apply
 
 permissions:
   contents: read
@@ -193,7 +200,7 @@ jobs:
     defaults:
       run:
         working-directory: my-infrastructure/modules/root
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only deploy during a push to main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' # Only deploy during a push to main
     steps:
       - uses: actions/checkout@v4
 
@@ -277,7 +284,7 @@ jobs:
 
       - name: Comment plan on PR
         # Only run this step for pull requests from the same repository
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
           PR_NUMBER: ${{ github.event.pull_request.number }} # Pull request number to comment on
@@ -294,14 +301,7 @@ jobs:
           } > comment.md
           # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
           gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
-  on:
-  workflow_dispatch:
-    inputs:
-      action:
-        type: choice
-        options:
-          - plan
-          - apply
+
   terraform-prod:
     name: Deploy prod infrastructure with terraform
     needs: [azure, resolve-frontend]
