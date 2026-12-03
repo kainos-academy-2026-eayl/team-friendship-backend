@@ -179,14 +179,18 @@ its own local state by default: retain and back up those state files, and do
 not manage the same storage resources from multiple states. Bootstrap each
 backend before initializing the application configuration.
 
-In `my-infrastructure/modules/root`, select the resource-group name with
-`-var-file=dev.example.tfvars` or `-var-file=test.example.tfvars`. Supply
-`acr_login_server`, `backend_image`, and `frontend_image` separately, for
-example through another variable file or `TF_VAR_` environment variables.
-The example files contain only the environment-specific resource-group name.
-Other application resource names are currently fixed; in particular, the
-globally unique Key Vault name must be changed before deploying both
-environments.
+In `my-infrastructure/modules/root`, use `-var-file=dev.example.tfvars` or
+`-var-file=test.example.tfvars` for the environment's resource group and
+application name prefix. The prefix also determines the identity, Container
+Apps environment, and Container App names. Supply `acr_login_server`,
+`backend_image`, and `frontend_image` separately, for example through another
+variable file or `TF_VAR_` environment variables.
+
+The dev example retains the existing Key Vault name. For test, supply
+`key_vault_name` separately: choose an available name that is globally unique
+in Azure and different from the dev vault. Azure determines availability; the
+example cannot guarantee it. Local `dev.tfvars` and `test.tfvars` files are
+ignored by git and can be used instead of the examples.
 
 The root configuration defaults to the dev backend. For test, initialize it
 with the separate test backend before planning or applying:
@@ -197,7 +201,8 @@ terraform init -reconfigure \
   -backend-config="storage_account_name=teamfriendshipteststate" \
   -backend-config="container_name=testtfstate" \
   -backend-config="key=root-test.terraform.tfstate"
-terraform plan -var-file=test.example.tfvars
+terraform plan -var-file=test.example.tfvars \
+  -var="key_vault_name=<globally-unique-test-vault-name>"
 ```
 
 Reinitialize without these overrides to return to the dev backend. If the test
