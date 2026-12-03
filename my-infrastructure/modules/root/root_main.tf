@@ -231,3 +231,58 @@ resource "azurerm_container_app" "frontend" {
   }
 }
 
+
+# Configure diagnostic settings to send logs to the workspace
+#ContainerAppConsoleLogs — application stdout and stderr.
+#ContainerAppSystemLogs — platform and revision events.
+#ContainerAppHTTPLogs — ingress HTTP logs.
+
+resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
+  count = var.enable_app_stack ? 1 : 0
+  name                       = "diag-backend-container-app-to-law"
+  target_resource_id         = azurerm_container_app_environment.app.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+
+  # Send audit events
+  enabled_log {
+    category = "ContainerAppConsoleLogs"
+  }
+  enabled_log {
+    category = "ContainerAppHTTPLogs"
+  }
+  enabled_log {
+    category = "ContainerAppSystemLogs"
+  }
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
+  count = var.enable_app_stack ? 1 : 0
+  name                       = "diag-fe-container-app-to-law"
+  target_resource_id         = azurerm_container_app.frontend[0].id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Configure diagnostic settings to send logs to the workspace
+resource "azurerm_monitor_diagnostic_setting" "container_app" {
+  count = var.enable_app_stack ? 1 : 0
+  name                       = "diag-container-app-to-law"
+  target_resource_id         = azurerm_container_app.backend[0].id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  # Send metrics
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
