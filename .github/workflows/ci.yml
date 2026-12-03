@@ -329,7 +329,7 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init -backend-config="resource_group_name=team-friendship-prod-tfstate-rg" -backend-config="storage_account_name=teamfriendshipprodstate" -backend-config="container_name=prodtfstate"
+        run: terraform init
 
       - name: Format Terraform
         run: terraform fmt
@@ -385,7 +385,7 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init -backend-config="resource_group_name=team-friendship-prod-tfstate-rg" -backend-config="storage_account_name=teamfriendshipprodstate" -backend-config="container_name=prodtfstate"
+        run: terraform init
 
       - name: Plan Terraform
         run: terraform plan -var-file=prod_variables.tfvars -out=tfplan
