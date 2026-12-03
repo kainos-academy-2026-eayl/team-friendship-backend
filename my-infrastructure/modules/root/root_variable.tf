@@ -18,15 +18,3 @@ variable "db_name" {
   type        = string
   default     = "app_dev"
 }
-
-variable "grafana_url" {
-  description = "URL of the Grafana instance."
-  sensitive   = true
-  type        = string
-}
-
-variable "grafana_auth" {
-  description = "Authentication token for the Grafana instance."
-  sensitive   = true
-  type        = string
-}
