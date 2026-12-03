@@ -305,7 +305,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   display_name        = "tf-dev-monitoring"
   source_id           = lower(azurerm_log_analytics_workspace.law.id)
 
-  data_json = templatefile("../workbook/workbook.json", {
+  data_json = templatefile("../monitering/workbook.json", {
     log_analytics_workspace_id = lower(azurerm_log_analytics_workspace.law.id)
     fallbackResourceIds        = [lower(azurerm_log_analytics_workspace.law.id)]
   })

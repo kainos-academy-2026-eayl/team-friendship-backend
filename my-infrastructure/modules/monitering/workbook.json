@@ -10,9 +10,7 @@
         "chartType": 2,
         "resourceType": "microsoft.operationalinsights/workspaces",
         "metricScope": 0,
-        "resourceIds": [
-          "/subscriptions/ca3b1116-a974-4549-88c2-8b56da5130d0/resourcegroups/team-friendship-rg/providers/microsoft.operationalinsights/workspaces/tfriendship-log-analytics-w"
-        ],
+        "resourceIds": ["${log_analytics_workspace_id}"],
         "timeContext": {
           "durationMs": 1800000
         },
@@ -40,9 +38,7 @@
         "chartType": 2,
         "resourceType": "microsoft.operationalinsights/workspaces",
         "metricScope": 0,
-        "resourceIds": [
-          "/subscriptions/ca3b1116-a974-4549-88c2-8b56da5130d0/resourcegroups/team-friendship-rg/providers/microsoft.operationalinsights/workspaces/tfriendship-log-analytics-w"
-        ],
+        "resourceIds": ["${log_analytics_workspace_id}"],
         "timeContext": {
           "durationMs": 1800000
         },
