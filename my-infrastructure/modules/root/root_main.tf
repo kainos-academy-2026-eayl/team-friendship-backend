@@ -307,7 +307,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
 }
 
 # monitering and alerts
-
+# create action group for alerts
 resource "azurerm_monitor_action_group" "main" {
   name                = "team-friendship-alerts"
   resource_group_name = module.resource-group.resource_group_name
@@ -319,6 +319,7 @@ resource "azurerm_monitor_action_group" "main" {
   }
 }
 
+#set up alert for total collisions going above 15
 resource "azurerm_monitor_metric_alert" "azure_monitor" {
   name                = "azure_monitor"
   resource_group_name = module.resource-group.resource_group_name
@@ -337,6 +338,7 @@ resource "azurerm_monitor_metric_alert" "azure_monitor" {
   }
 }
 
+#set up alert for events going above 5 - used to test alerting mechanism
 resource "azurerm_monitor_metric_alert" "azure_monitor" {
   name                = "azure_monitor"
   resource_group_name = module.resource-group.resource_group_name
