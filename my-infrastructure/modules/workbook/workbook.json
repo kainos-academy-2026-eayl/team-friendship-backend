@@ -30,8 +30,38 @@
         }
       },
       "name": "Exports failed"
+    },
+    {
+      "type": 10,
+      "content": {
+        "chartId": "workbookee0928e5-5388-4376-845a-0f82d3595627",
+        "version": "MetricsItem/2.0",
+        "size": 0,
+        "chartType": 2,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "metricScope": 0,
+        "resourceIds": [
+          "/subscriptions/ca3b1116-a974-4549-88c2-8b56da5130d0/resourcegroups/team-friendship-rg/providers/microsoft.operationalinsights/workspaces/tfriendship-log-analytics-w"
+        ],
+        "timeContext": {
+          "durationMs": 1800000
+        },
+        "metrics": [
+          {
+            "namespace": "microsoft.operationalinsights/workspaces",
+            "metric": "microsoft.operationalinsights/workspaces-Legacy Logbased metrics-Event",
+            "aggregation": 4,
+            "splitBy": ["EventCategory"],
+            "columnName": "Events"
+          }
+        ],
+        "gridSettings": {
+          "rowLimit": 10000
+        }
+      },
+      "name": "Events"
     }
   ],
   "fallbackResourceIds": ["${log_analytics_workspace_id}"],
-  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+  "$schema": "./workbook_template.json"
 }

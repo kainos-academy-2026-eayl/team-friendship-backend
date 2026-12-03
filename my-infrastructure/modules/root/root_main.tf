@@ -290,6 +290,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
 
   data_json = templatefile("${path.module}/../workbook/workbook.json", {
     log_analytics_workspace_id = lower(azurerm_log_analytics_workspace.law.id)
+    fallbackResourceIds        = [lower(azurerm_log_analytics_workspace.law.id)]
   })
 
   tags = {
