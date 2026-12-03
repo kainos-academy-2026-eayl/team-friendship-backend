@@ -353,6 +353,13 @@ resource "azurerm_application_insights_standard_web_test" "frontend" {
   }
 }
 
+locals {
+  monitored_apps = {
+    frontend = azurerm_container_app.frontend.id
+    backend  = azurerm_container_app.backend.id
+  }
+}
+
 # metric alert - structure in README
 
 resource "azurerm_monitor_metric_alert" "frontend_availability" {
@@ -374,12 +381,11 @@ resource "azurerm_monitor_metric_alert" "frontend_availability" {
   }
 }
 
-# metric alerts - structure in README
-
-resource "azurerm_monitor_metric_alert" "http_errors_be" {
-  name                = "tf-${var.environment}-backend-http-5xx"
+resource "azurerm_monitor_metric_alert" "http_errors_5xx" {
+  for_each            = local.monitored_apps
+  name                = "tf-${var.environment}-${each.key}-http-5xx"
   resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_container_app.backend.id]
+  scopes              = [each.value]
   description         = "Alert for if there are more than five HTTP 5xx responses in five minutes."
 
   criteria {
@@ -402,36 +408,12 @@ resource "azurerm_monitor_metric_alert" "http_errors_be" {
   }
 }
 
-resource "azurerm_monitor_metric_alert" "http_errors_fe" {
-  name                = "tf-${var.environment}-frontend-http-5xx"
+resource "azurerm_monitor_metric_alert" "cpu_usage" {
+  for_each = local.monitored_apps
+
+  name                = "tf-${var.environment}-${each.key}-high-cpu"
   resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_container_app.frontend.id]
-  description         = "More than five HTTP 5xx responses in five minutes."
-
-  # criteria defining if total requests are more than 5
-  criteria {
-    metric_namespace = "Microsoft.App/containerApps"
-    metric_name      = "Requests"
-    aggregation      = "Total"
-    operator         = "GreaterThan"
-    threshold        = 5
-
-    dimension {
-      name     = "statusCodeCategory"
-      operator = "Include"
-      values   = ["5xx"]
-    }
-  }
-
-  action {
-    action_group_id = azurerm_monitor_action_group.main.id
-  }
-}
-
-resource "azurerm_monitor_metric_alert" "cpu_usage_be" {
-  name                = "tf-${var.environment}-backend-high-cpu"
-  resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_container_app.backend.id]
+  scopes              = [each.value]
   description         = "Average CPU usage is bigger than 85 percent for 5 min."
 
   criteria {
@@ -447,10 +429,11 @@ resource "azurerm_monitor_metric_alert" "cpu_usage_be" {
   }
 }
 
-resource "azurerm_monitor_metric_alert" "memory_usage_be" {
-  name                = "tf-${var.environment}-backend-high-memory"
+resource "azurerm_monitor_metric_alert" "memory_usage" {
+  for_each            = local.monitored_apps
+  name                = "tf-${var.environment}-${each.key}-high-memory"
   resource_group_name = module.resource-group.resource_group_name
-  scopes              = [azurerm_container_app.backend.id]
+  scopes              = [each.value]
   description         = "Average memory usage exceeds 85 percent for five minutes."
 
   criteria {
