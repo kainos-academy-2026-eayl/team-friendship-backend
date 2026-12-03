@@ -28,16 +28,6 @@ module "resource-group" {
   environment         = var.environment
 }
 
-# Create Azure log analytics workspace
-resource "azurerm_log_analytics_workspace" "law" {
-  name                = "tfriendship-log-analytics-w"
-  location            = module.resource-group.location
-  resource_group_name = module.resource-group.resource_group_name
-  #standard pay as you go tier
-  sku               = "PerGB2018"
-  retention_in_days = 30
-}
-
 data "azurerm_client_config" "tf-current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
@@ -231,6 +221,15 @@ resource "azurerm_container_app" "frontend" {
   }
 }
 
+# Create Azure log analytics workspace
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  #standard pay as you go tier
+  sku               = "PerGB2018"
+  retention_in_days = 30
+}
 
 # Configure diagnostic settings to send logs to the workspace
 #ContainerAppConsoleLogs — application stdout and stderr.
@@ -320,8 +319,8 @@ resource "azurerm_monitor_action_group" "main" {
 }
 
 #set up alert for total collisions going above 15
-resource "azurerm_monitor_metric_alert" "azure_monitor" {
-  name                = "azure_monitor"
+resource "azurerm_monitor_metric_alert" "azure_monitor_collisions" {
+  name                = "azure_monitor_collisions"
   resource_group_name = module.resource-group.resource_group_name
   scopes              = [azurerm_log_analytics_workspace.law.id]
 
@@ -339,8 +338,8 @@ resource "azurerm_monitor_metric_alert" "azure_monitor" {
 }
 
 #set up alert for events going above 5 - used to test alerting mechanism
-resource "azurerm_monitor_metric_alert" "azure_monitor" {
-  name                = "azure_monitor"
+resource "azurerm_monitor_metric_alert" "azure_monitor_events" {
+  name                = "azure_monitor_events"
   resource_group_name = module.resource-group.resource_group_name
   scopes              = [azurerm_log_analytics_workspace.law.id]
 
