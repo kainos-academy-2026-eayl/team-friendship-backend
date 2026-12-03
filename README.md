@@ -170,6 +170,42 @@ is why the pull-request check must be required beforehand.
 
 Generated folders — `node_modules/` and `dist/` — are ignored by git and safe to delete and regenerate.
 
+## Terraform environments
+
+State storage is managed separately from application resources. The
+`my-infrastructure/modules/bootstrap` configuration creates the dev backend;
+`my-infrastructure/modules/bootstrap/test` creates the test backend. Each has
+its own local state by default: retain and back up those state files, and do
+not manage the same storage resources from multiple states. Bootstrap each
+backend before initializing the application configuration.
+
+In `my-infrastructure/modules/root`, select the resource-group name with
+`-var-file=dev.example.tfvars` or `-var-file=test.example.tfvars`. Supply
+`acr_login_server`, `backend_image`, and `frontend_image` separately, for
+example through another variable file or `TF_VAR_` environment variables.
+The example files contain only the environment-specific resource-group name.
+Other application resource names are currently fixed; in particular, the
+globally unique Key Vault name must be changed before deploying both
+environments.
+
+The root configuration defaults to the dev backend. For test, initialize it
+with the separate test backend before planning or applying:
+
+```sh
+terraform init -reconfigure \
+  -backend-config="resource_group_name=team-friendship-test-tfstate-rg" \
+  -backend-config="storage_account_name=teamfriendshipteststate" \
+  -backend-config="container_name=testtfstate" \
+  -backend-config="key=root-test.terraform.tfstate"
+terraform plan -var-file=test.example.tfvars
+```
+
+Reinitialize without these overrides to return to the dev backend. If the test
+state-storage resources were previously applied from the root configuration,
+their existing state must be migrated to the test bootstrap state before
+applying either configuration; removing their declarations alone does not
+transfer ownership.
+
 ### Why `app.ts` and `index.ts` are separate
 
 [src/app.ts](src/app.ts) creates and configures the Express app but never starts listening. [src/index.ts](src/index.ts) reads configuration and starts the server. Keeping those responsibilities separate makes route registration independent from server startup.
