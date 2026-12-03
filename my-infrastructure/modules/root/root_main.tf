@@ -4,10 +4,6 @@ terraform {
       source  = "hashicorp/azurerm" # official Azure provider
       version = "~> 4.0"            # any 4.x release
     }
-    grafana = {
-      source  = "grafana/grafana"
-      version = "~> 1.0"
-    }
   }
   backend "azurerm" {
     resource_group_name  = "team-friendship-tfstate-rg"
@@ -19,11 +15,6 @@ terraform {
 
 provider "azurerm" {
   features {}
-}
-
-provider "grafana" {
-  url  = var.grafana_url
-  auth = var.grafana_auth
 }
 
 moved {
