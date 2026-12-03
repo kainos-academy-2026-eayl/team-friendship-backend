@@ -2,60 +2,34 @@
   "version": "Notebook/1.0",
   "items": [
     {
-      "type": 10,
+      "type": 3,
       "content": {
-        "chartId": "workbookf083d220-b1c6-41c2-807e-be88748fba6d",
-        "version": "MetricsItem/2.0",
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize Requests = count() by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
         "size": 0,
-        "chartType": 2,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "metricScope": 0,
-        "resourceIds": ["${log_analytics_workspace_id}"],
+        "title": "HTTP requests",
         "timeContext": {
-          "durationMs": 1800000
+          "durationMs": 86400000
         },
-        "metrics": [
-          {
-            "namespace": "microsoft.operationalinsights/workspaces",
-            "metric": "microsoft.operationalinsights/workspaces-DataExport-ExportFailed",
-            "aggregation": 1,
-            "splitBy": ["LogAnalyticsDataExportErrorType"],
-            "columnName": "Exports Failed"
-          }
-        ],
-        "gridSettings": {
-          "rowLimit": 10000
-        }
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
       },
-      "name": "Exports failed"
+      "name": "HTTP requests"
     },
     {
-      "type": 10,
+      "type": 3,
       "content": {
-        "chartId": "workbookee0928e5-5388-4376-845a-0f82d3595627",
-        "version": "MetricsItem/2.0",
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize ServerErrors = countif(StatusCode >= 500) by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
         "size": 0,
-        "chartType": 2,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "metricScope": 0,
-        "resourceIds": ["${log_analytics_workspace_id}"],
+        "title": "HTTP server errors",
         "timeContext": {
-          "durationMs": 1800000
+          "durationMs": 86400000
         },
-        "metrics": [
-          {
-            "namespace": "microsoft.operationalinsights/workspaces",
-            "metric": "microsoft.operationalinsights/workspaces-Legacy Logbased metrics-Event",
-            "aggregation": 4,
-            "splitBy": ["EventCategory"],
-            "columnName": "Events"
-          }
-        ],
-        "gridSettings": {
-          "rowLimit": 10000
-        }
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
       },
-      "name": "Events"
+      "name": "HTTP server errors"
     },
     {
       "type": 3,
@@ -65,7 +39,7 @@
         "size": 0,
         "color": "magenta",
         "timeContext": {
-          "durationMs": 86400000
+          "durationMs": 1800000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces"
@@ -78,13 +52,12 @@
         "version": "KqlItem/1.0",
         "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| where Stream =~ \"stderr\"\n| summarize LogCount = count() by bin(TimeGenerated, 30m), ContainerName\n| order by TimeGenerated asc\n| render timechart",
         "size": 0,
-        "title": "Error output by container",
+        "title": "stderr output by container",
         "timeContext": {
           "durationMs": 86400000
         },
         "queryType": 0,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "barchart"
+        "resourceType": "microsoft.operationalinsights/workspaces"
       },
       "name": "query - 4"
     },
@@ -102,6 +75,36 @@
         "resourceType": "microsoft.operationalinsights/workspaces"
       },
       "name": "query - 6"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize ResponseTimeMs = percentile(RequestDuration, 95) by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "HTTP response time (95th percentile, ms)",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "HTTP response time"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| where Log contains \"Basket request failed\" or Log contains \"Unexpected order error\"\n| extend Problem = iff(Log contains \"Basket request failed\", \"Basket\", \"Order\")\n| summarize Failures = count() by bin(TimeGenerated, 30m), Problem\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "Basket and order failures",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "Basket and order failures"
     }
   ],
   "fallbackResourceIds": ["${log_analytics_workspace_id}"],
