@@ -233,7 +233,7 @@ resource "azurerm_container_app" "frontend" {
 #ContainerAppHTTPLogs — ingress HTTP logs.
 
 resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
-  name                       = "diag-backend-container-app-to-law"
+  name                       = "diag-container-app-env-to-law"
   target_resource_id         = azurerm_container_app_environment.app.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
@@ -269,7 +269,7 @@ resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
 
 # Configure diagnostic settings to send logs to the workspace
 resource "azurerm_monitor_diagnostic_setting" "container_app" {
-  name                       = "diag-container-app-to-law"
+  name                       = "diag-be-container-app-to-law"
   target_resource_id         = azurerm_container_app.backend.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
 
@@ -279,17 +279,6 @@ resource "azurerm_monitor_diagnostic_setting" "container_app" {
   }
 }
 
-
-# creating azure storage account for workbook
-
-resource "azurerm_storage_account" "sa" {
-  name                     = "tf-sa-workbook"
-  resource_group_name      = module.resource-group.resource_group_name
-  location                 = module.resource-group.location
-  account_tier             = "Standard"
-  account_replication_type = "LRS"
-}
-
 # creating azure workbook
 
 resource "azurerm_application_insights_workbook" "monitoring" {
@@ -297,9 +286,9 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
   display_name        = "tf-dev-monitoring"
-  source_id           = lower(azurerm_log_analytics_workspace.log_analytics.id)
+  source_id           = lower(azurerm_log_analytics_workspace.law.id)
 
-  data_json = jsonencode(templatefile("${path.module}/workbook.json", {
+  data_json = jsonencode(templatefile("workbook/workbook.json", {
     fallbackResourceId = "/subscriptions/${data.azurerm_subscription.current.subscription_id}/resourcegroups/${module.resource-group.resource_group_name}/providers/microsoft.operationalinsights/workspaces/${azurerm_log_analytics_workspace.log_analytics.name}"
   }))
 
