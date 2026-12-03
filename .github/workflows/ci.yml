@@ -364,7 +364,9 @@ jobs:
     defaults:
       run:
         working-directory: my-infrastructure/modules/root
-    if: github.event_name == 'workflow_dispatch'
+
+    # Only run this step for workflow dispatch with plan action
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'plan'
     steps:
       - uses: actions/checkout@v4
 
@@ -392,8 +394,7 @@ jobs:
         run: terraform show -no-color tfplan > terraform-plan-log.txt
 
       - name: Comment plan on PR
-        # Only run this step for workflow dispatch with plan action
-        if: github.event_name == 'workflow_dispatch' && inputs.action == 'plan'
+
         env:
           GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
           PR_NUMBER: ${{ github.event.inputs.pr_number }} # Pull request number to comment on
