@@ -4,13 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      action:
-        type: choice
-        options:
-          - plan
-          - apply
 
 permissions:
   contents: read
@@ -301,7 +294,14 @@ jobs:
           } > comment.md
           # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
           gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none
-
+  on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options:
+          - plan
+          - apply
   terraform-prod:
     name: Deploy prod infrastructure with terraform
     needs: [azure, resolve-frontend]
