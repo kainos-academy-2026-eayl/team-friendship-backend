@@ -1,0 +1,6 @@
+{
+  "version": "Notebook/1.0",
+  "items": [],
+  "fallbackResourceIds": ["${log_analytics_workspace_id}"],
+  "$schema": "./workbook_template.json"
+}

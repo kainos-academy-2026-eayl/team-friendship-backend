@@ -4,6 +4,10 @@ terraform {
       source  = "hashicorp/azurerm" # official Azure provider
       version = "~> 4.0"            # any 4.x release
     }
+    grafana = {
+      source  = "grafana/grafana"
+      version = "~> 1.0"
+    }
   }
   backend "azurerm" {
     resource_group_name  = "team-friendship-tfstate-rg"
@@ -15,6 +19,11 @@ terraform {
 
 provider "azurerm" {
   features {}
+}
+
+provider "grafana" {
+  url  = var.grafana_url
+  auth = var.grafana_auth
 }
 
 moved {
@@ -38,13 +47,13 @@ resource "azurerm_log_analytics_workspace" "law" {
   retention_in_days = 30
 }
 
-data "azurerm_client_config" "current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
+data "azurerm_client_config" "tf-current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
 
 resource "azurerm_key_vault" "app" {
   name                = var.key_vault_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
-  tenant_id           = data.azurerm_client_config.current.tenant_id
+  tenant_id           = data.azurerm_client_config.tf-current.tenant_id
 
   sku_name                   = "standard" # Standard stock keeping unit tier
   rbac_authorization_enabled = true       # Enforces rbac
@@ -296,7 +305,7 @@ resource "azurerm_application_insights_workbook" "monitoring" {
   display_name        = "tf-dev-monitoring"
   source_id           = lower(azurerm_log_analytics_workspace.law.id)
 
-  data_json = templatefile("${path.module}/../workbook/workbook.json", {
+  data_json = templatefile("../workbook/workbook.json", {
     log_analytics_workspace_id = lower(azurerm_log_analytics_workspace.law.id)
     fallbackResourceIds        = [lower(azurerm_log_analytics_workspace.law.id)]
   })
