@@ -105,11 +105,11 @@ jobs:
       - name: Save Docker image
         env:
           IMAGE: ${{ secrets.ACR_LOGIN_SERVER }}/team-friendship-backend:sha-${{ github.sha }}
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only save the image during a push to main
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' # Only save the image during a push to main
         run: docker save --output "${{ runner.temp }}/image.tar" "$IMAGE"
 
       - name: Upload Docker image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only upload the image during a push to main
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' # Only push the image during a push to main
         uses: actions/upload-artifact@v4
         with:
           name: docker-image
@@ -121,7 +121,7 @@ jobs:
     needs: docker
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only push the image during a push to main
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' # Only push the image during a push to main
     steps:
       - uses: actions/checkout@v4
 
@@ -200,7 +200,7 @@ jobs:
     defaults:
       run:
         working-directory: my-infrastructure/modules/root
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' # Only deploy during a push to main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' # Only deploy during a push to main
     steps:
       - uses: actions/checkout@v4
 
@@ -216,7 +216,12 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init
+        run: |
+          terraform init -input=false \
+          -backend-config="resource_group_name=team-friendship-tfstate-rg" \
+          -backend-config="storage_account_name=teamfriendshiptfstate" \
+          -backend-config="container_name=tfstate" \
+          -backend-config="key=root.terraform.tfstate"
 
       - name: Format Terraform
         run: terraform fmt
@@ -231,6 +236,7 @@ jobs:
         run: terraform apply -var-file=dev_variables.tfvars -auto-approve
 
   terraform-plan:
+    if: github.event_name != 'workflow_dispatch'
     name: Plan terraform
     needs: resolve-frontend
     runs-on: ubuntu-latest
@@ -269,7 +275,12 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init
+        run: |
+          terraform init -input=false \
+          -backend-config="resource_group_name=team-friendship-tfstate-rg" \
+          -backend-config="storage_account_name=teamfriendshiptfstate" \
+          -backend-config="container_name=tfstate" \
+          -backend-config="key=root.terraform.tfstate"
 
       - name: Plan Terraform
         run: terraform plan -var-file=dev_variables.tfvars -out=tfplan
@@ -329,7 +340,7 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init
+        run: terraform init -backend-config="resource_group_name=team-friendship-tfstate-rg" -backend-config="storage_account_name=teamfriendshiptfstate" -backend-config="container_name=tfstate" -input=false -backend-config="key=prod.tfstate"
 
       - name: Format Terraform
         run: terraform fmt
@@ -385,29 +396,7 @@ jobs:
         uses: hashicorp/setup-terraform@v2
 
       - name: Initialize Terraform
-        run: terraform init
+        run: terraform init -backend-config="resource_group_name=team-friendship-tfstate-rg" -backend-config="storage_account_name=teamfriendshiptfstate" -backend-config="container_name=tfstate" -input=false -backend-config="key=prod.tfstate"
 
       - name: Plan Terraform
         run: terraform plan -var-file=prod_variables.tfvars -out=tfplan
-
-      - name: Write log
-        run: terraform show -no-color tfplan > terraform-plan-log.txt
-
-      - name: Comment plan on PR
-
-        env:
-          GH_TOKEN: ${{ github.token }} # GitHub token for commenting on the PR
-          PR_NUMBER: ${{ github.event.inputs.pr_number }} # Pull request number to comment on
-        run: |
-          {
-            echo '### Terraform plan'
-            echo '<details><summary>Show full plan</summary>'
-            echo
-            echo '```hcl'
-            # Output the first 60000 characters of the plan log to avoid exceeding comment size limits
-            head -c 60000 terraform-plan-log.txt
-            echo '```'
-            echo '</details>'
-          } > comment.md
-          # Use edit-last to update most recent comment, and --create-if-none to make a new one if none exists
-          gh pr comment "$PR_NUMBER" --body-file comment.md --edit-last --create-if-none

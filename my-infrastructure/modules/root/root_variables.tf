@@ -18,8 +18,3 @@ variable "identity_name" {
   description = "Name of the user-assigned identity to deploy into."
   type        = string
 }
-
-variable "enable_app_stack" {
-  description = "Flag to enable or disable the app stack deployment."
-  type        = bool
-}
