@@ -1,25 +1,16 @@
 terraform {
   required_providers {
     azurerm = {
-      source  = "hashicorp/azurerm" # official Azure provider
-      version = "~> 4.0"            # any 4.x release
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
     }
   }
-  backend "azurerm" {
-    resource_group_name  = "team-friendship-tfstate-rg"
-    storage_account_name = "teamfriendshiptfstate"
-    container_name       = "tfstate"
-    key                  = "root.terraform.tfstate"
-  }
+
+  backend "azurerm" {}
 }
 
 provider "azurerm" {
   features {}
-}
-
-moved {
-  from = azurerm_user_assigned_identity.app
-  to   = azurerm_user_assigned_identity.app[0]
 }
 
 module "resource-group" {
@@ -28,22 +19,28 @@ module "resource-group" {
   environment         = var.environment
 }
 
-data "azurerm_client_config" "tf-current" {} # Retrieves information about the current Azure client (subscription, tenant, etc)
+data "azurerm_client_config" "current" {}
+
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "tfriendship-log-analytics-w"
+  location            = module.resource-group.location
+  resource_group_name = module.resource-group.resource_group_name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+}
 
 resource "azurerm_key_vault" "app" {
-  name                = var.key_vault_name
-  resource_group_name = module.resource-group.resource_group_name
-  location            = module.resource-group.location
-  tenant_id           = data.azurerm_client_config.tf-current.tenant_id
-
-  sku_name                   = "standard" # Standard stock keeping unit tier
-  rbac_authorization_enabled = true       # Enforces rbac
-  soft_delete_retention_days = 90         # Deleted secrets are held for 90 days
-  purge_protection_enabled   = true       # Prevents the kv from being purged during retention period
+  name                       = var.key_vault_name
+  resource_group_name        = module.resource-group.resource_group_name
+  location                   = module.resource-group.location
+  tenant_id                  = data.azurerm_client_config.current.tenant_id
+  sku_name                   = "standard"
+  rbac_authorization_enabled = true
+  soft_delete_retention_days = 90
+  purge_protection_enabled   = true
 }
 
 resource "azurerm_user_assigned_identity" "app" {
-  count               = 1
   name                = var.identity_name
   resource_group_name = module.resource-group.resource_group_name
   location            = module.resource-group.location
@@ -63,7 +60,6 @@ resource "azurerm_container_app_environment" "app" {
 # backend container app
 
 resource "azurerm_container_app" "backend" {
-  count                        = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-backend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
@@ -81,12 +77,12 @@ resource "azurerm_container_app" "backend" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app[0].id]
+    identity_ids = [azurerm_user_assigned_identity.app.id]
   }
 
   registry {
     server   = var.acr_login_server
-    identity = azurerm_user_assigned_identity.app[0].id
+    identity = azurerm_user_assigned_identity.app.id
   }
 
   template {
@@ -144,32 +140,31 @@ resource "azurerm_container_app" "backend" {
   secret {
     name                = "jwt-access-secret-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/JWT-ACCESS-SECRET"
-    identity            = azurerm_user_assigned_identity.app[0].id
+    identity            = azurerm_user_assigned_identity.app.id
   }
 
   secret {
     name                = "database-url-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/DATABASE-URL"
-    identity            = azurerm_user_assigned_identity.app[0].id
+    identity            = azurerm_user_assigned_identity.app.id
   }
 
   secret {
     name                = "postgres-user"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-USER"
-    identity            = azurerm_user_assigned_identity.app[0].id
+    identity            = azurerm_user_assigned_identity.app.id
   }
 
   secret {
     name                = "postgres-password"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/POSTGRES-PASSWORD"
-    identity            = azurerm_user_assigned_identity.app[0].id
+    identity            = azurerm_user_assigned_identity.app.id
   }
 }
 
 # frontend container app
 
 resource "azurerm_container_app" "frontend" {
-  count                        = var.enable_app_stack ? 1 : 0
   name                         = "team-friendship-frontend-ca"
   resource_group_name          = module.resource-group.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.app.id
@@ -178,12 +173,12 @@ resource "azurerm_container_app" "frontend" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app[0].id]
+    identity_ids = [azurerm_user_assigned_identity.app.id]
   }
 
   registry {
     server   = var.acr_login_server
-    identity = azurerm_user_assigned_identity.app[0].id
+    identity = azurerm_user_assigned_identity.app.id
   }
 
   ingress {
@@ -216,7 +211,7 @@ resource "azurerm_container_app" "frontend" {
       }
       env {
         name  = "BACKEND_URL"
-        value = "https://${azurerm_container_app.backend[0].ingress[0].fqdn}"
+        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
       }
     }
   }
@@ -238,11 +233,11 @@ resource "azurerm_log_analytics_workspace" "law" {
 #ContainerAppHTTPLogs — ingress HTTP logs.
 
 resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
-  count                          = var.enable_app_stack ? 1 : 0
-  name                           = "diag-container-app-env-to-law"
+  name                           = "diag-backend-container-app-to-law"
   target_resource_id             = azurerm_container_app_environment.app.id
   log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
   log_analytics_destination_type = "Dedicated"
+
 
   # Send audit events
   enabled_log {
@@ -263,10 +258,10 @@ resource "azurerm_monitor_diagnostic_setting" "container-app-env" {
 
 # Configure diagnostic settings to send logs to the workspace
 resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
-  count                      = var.enable_app_stack ? 1 : 0
-  name                       = "diag-fe-container-app-to-law"
-  target_resource_id         = azurerm_container_app.frontend[0].id
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+  name                           = "diag-fe-container-app-to-law"
+  target_resource_id             = azurerm_container_app.frontend.id
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
+  log_analytics_destination_type = "Dedicated"
 
   # Send all metrics
   enabled_metric {
@@ -276,10 +271,10 @@ resource "azurerm_monitor_diagnostic_setting" "fe-container-app" {
 
 # Configure diagnostic settings to send logs to the workspace
 resource "azurerm_monitor_diagnostic_setting" "container_app" {
-  count                      = var.enable_app_stack ? 1 : 0
-  name                       = "diag-be-container-app-to-law"
-  target_resource_id         = azurerm_container_app.backend.id
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+  name                           = "diag-container-app-to-law"
+  target_resource_id             = azurerm_container_app.backend.id
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
+  log_analytics_destination_type = "Dedicated"
 
   # Send all metrics
   enabled_metric {
