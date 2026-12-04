@@ -21,14 +21,6 @@ module "resource-group" {
 
 data "azurerm_client_config" "current" {}
 
-resource "azurerm_log_analytics_workspace" "law" {
-  name                = "tfriendship-log-analytics-w"
-  location            = module.resource-group.location
-  resource_group_name = module.resource-group.resource_group_name
-  sku                 = "PerGB2018"
-  retention_in_days   = 30
-}
-
 resource "azurerm_key_vault" "app" {
   name                       = var.key_vault_name
   resource_group_name        = module.resource-group.resource_group_name
