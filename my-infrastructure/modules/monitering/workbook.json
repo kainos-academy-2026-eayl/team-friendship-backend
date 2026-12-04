@@ -1,0 +1,112 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize Requests = count() by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "HTTP requests",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "HTTP requests"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize ServerErrors = countif(StatusCode >= 500) by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "HTTP server errors",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "HTTP server errors"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(30m)\n| summarize LogCount = count() by bin(TimeGenerated, 1m), ContainerName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "color": "magenta",
+        "timeContext": {
+          "durationMs": 1800000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - 3"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| where Stream =~ \"stderr\"\n| summarize LogCount = count() by bin(TimeGenerated, 30m), ContainerName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "stderr output by container",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - 4"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| summarize LogCount = count() by bin(TimeGenerated, 30m), RevisionName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "Log volume by revision",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - 6"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppHTTPLogs\n| where TimeGenerated > ago(24h)\n| summarize ResponseTimeMs = percentile(RequestDuration, 95) by bin(TimeGenerated, 30m), ContainerAppName\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "HTTP response time (95th percentile, ms)",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "HTTP response time"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppConsoleLogs\n| where TimeGenerated > ago(24h)\n| where Log contains \"Basket request failed\" or Log contains \"Unexpected order error\"\n| extend Problem = iff(Log contains \"Basket request failed\", \"Basket\", \"Order\")\n| summarize Failures = count() by bin(TimeGenerated, 30m), Problem\n| order by TimeGenerated asc\n| render timechart",
+        "size": 0,
+        "title": "Basket and order failures",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "Basket and order failures"
+    }
+  ],
+  "fallbackResourceIds": ["${log_analytics_workspace_id}"],
+  "$schema": "./workbook_template.json"
+}
