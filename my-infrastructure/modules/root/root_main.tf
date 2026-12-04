@@ -203,7 +203,7 @@ resource "azurerm_container_app" "frontend" {
       }
       env {
         name  = "BACKEND_URL"
-        value = "https://${azurerm_container_app.backend.ingress.fqdn}"
+        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
       }
     }
   }
@@ -328,9 +328,10 @@ resource "azurerm_application_insights_standard_web_test" "frontend" {
   frequency     = 300
   timeout       = 30
   retry_enabled = true
+  enabled       = true
 
   request {
-    url                              = "https://${azurerm_container_app.frontend.ingress.fqdn}/home"
+    url                              = "https://${azurerm_container_app.frontend.ingress[0].fqdn}/home"
     parse_dependent_requests_enabled = false
   }
 
