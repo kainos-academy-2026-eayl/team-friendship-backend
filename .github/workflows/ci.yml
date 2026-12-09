@@ -40,6 +40,24 @@ jobs:
       - name: Test
         run: npm test
 
+  checkov:
+    name: Scan infrastructure with Checkov
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan Terraform infrastructure
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: my-infrastructure
+          framework: terraform
+          output_format: sarif # Output in Git security tab
+          compact: true # Use a more compact output
+          skip_download: true # Downloading is already in the action
+          skip_results_upload: true # Uploading is already in the action
+
   playwright:
     name: Playwright tests
     needs: test
@@ -107,10 +125,10 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: team-friendship-backend:trivy-${{ github.sha }}
-          format: sarif
-          severity: HIGH,CRITICAL
-          exit-code: "1"
-          ignore-unfixed: true
+          format: sarif # Output in Git security tab
+          severity: HIGH,CRITICAL # Only consider high and critical vulnerabilities
+          exit-code: "1" # Fail the workflow if vulnerabilities are found
+          ignore-unfixed: true # Ignore vulnerabilities that do not have a fix available
 
       - name: Save Docker image
         env:
