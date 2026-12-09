@@ -90,6 +90,7 @@ jobs:
             type=sha,format=short
             type=sha,format=long
             type=ref,event=branch
+            team-friendship-backend:trivvy-${{ github.sha }}
 
       - name: Build image
         uses: docker/build-push-action@v6
@@ -101,6 +102,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+        
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: team-friendship-backend:trivy-${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
 
       - name: Save Docker image
         env:
