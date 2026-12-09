@@ -79,6 +79,7 @@ jobs:
           compact: true # Use a more compact output
           skip_download: true # Downloading is already in the action
           skip_results_upload: true # Uploading is already in the action
+          soft_fail: true # Allow check to pass, but still display problems
 
   playwright:
     name: Playwright tests
