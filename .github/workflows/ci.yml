@@ -107,7 +107,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: team-friendship-backend:trivy-${{ github.sha }}
-          format: table
+          format: sarif
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
