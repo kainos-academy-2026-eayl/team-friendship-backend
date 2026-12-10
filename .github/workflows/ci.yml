@@ -235,11 +235,11 @@ jobs:
         with:
           directory: my-infrastructure
           framework: terraform
-          output_format: sarif # Output in Git security tab
-          compact: true # Use a more compact output
-          skip_download: true # Downloading is already in the action
-          skip_results_upload: true # Uploading is already in the action
-          soft_fail: true # Allow check to pass, but still display problems
+          output_format: cli
+          compact: true
+          skip_download: true
+          skip_results_upload: true
+          soft_fail: true
 
   terraform:
     name: Deploy infrastructure with terraform
