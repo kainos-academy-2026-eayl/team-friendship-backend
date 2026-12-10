@@ -222,6 +222,25 @@ jobs:
           [ -n "$tag" ] || { echo "No frontend image found"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+  checkov:
+    name: Scan infrastructure with Checkov
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan Terraform infrastructure
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: my-infrastructure
+          framework: terraform
+          output_format: cli
+          compact: true
+          skip_download: true
+          skip_results_upload: true
+          soft_fail: true
+
   terraform:
     name: Deploy infrastructure with terraform
     needs: [azure, resolve-frontend]
