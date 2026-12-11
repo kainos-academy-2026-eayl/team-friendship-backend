@@ -42,6 +42,7 @@ jobs:
 
   gitleaks:
     name: Scan for secrets
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,7 +96,7 @@ jobs:
 
   docker:
     name: Build docker image
-    needs: test
+    needs: [test, gitleaks, checkov]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -224,6 +225,7 @@ jobs:
 
   checkov:
     name: Scan infrastructure with Checkov
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
