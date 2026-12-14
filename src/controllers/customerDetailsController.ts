@@ -92,8 +92,8 @@ export function customerDetailsRouter(
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        res.status(409).json({
-          error: 'That email address is already in use. No changes were saved.',
+        res.status(400).json({
+          error: 'Invalid email or password. No changes were saved.',
         });
         return;
       }

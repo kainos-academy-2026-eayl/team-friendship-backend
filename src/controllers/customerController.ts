@@ -20,13 +20,13 @@ export function registerCustomer(
         .status(201)
         .json({ message: 'Account created successfully.', customer });
     } catch (error) {
-      if (
-        error instanceof RegistrationValidationError ||
-        error instanceof DuplicateCustomerEmailError
-      ) {
-        res
-          .status(error instanceof DuplicateCustomerEmailError ? 409 : 400)
-          .json({ message: error.message });
+      // Generic message so responses do not reveal whether an email is registered.
+      if (error instanceof DuplicateCustomerEmailError) {
+        res.status(400).json({ message: 'Invalid email or password.' });
+        return;
+      }
+      if (error instanceof RegistrationValidationError) {
+        res.status(400).json({ message: error.message });
         return;
       }
 
