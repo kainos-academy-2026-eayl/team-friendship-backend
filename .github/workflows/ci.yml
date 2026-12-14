@@ -63,6 +63,29 @@ jobs:
       - name: Scan Git history with Gitleaks
         run: gitleaks git --redact --verbose .
 
+  zap:
+    name: OWASP ZAP SCANS
+    needs: gitleaks
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Building Docker Node-Goat Image
+        run: docker compose build
+      - name: Launching the app
+        run: docker compose up --detach
+
+      - name: OWASP ZAP
+        uses: zaproxy/action-baseline@v0.4.0
+        with:
+          # Target URL
+          target: "http://localhost:8000"
+          fail_action: false
+          token: ${{ secrets.GITHUB_TOKEN }}
+          issue_title: Security Tests
+
   playwright:
     name: Playwright tests
     needs: test
