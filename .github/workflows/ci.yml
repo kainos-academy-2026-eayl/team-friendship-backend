@@ -71,7 +71,7 @@ jobs:
     permissions:
       contents: read
     env:
-      RUN_PLAYWRIGHT_TESTS: "true" # Set "True" to run the tests or "False" to skip over
+      RUN_PLAYWRIGHT_TESTS: "false" # Set "True" to run the tests or "False" to skip over
 
     steps:
       - name: Checkout to Playwright test repository

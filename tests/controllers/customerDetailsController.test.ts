@@ -146,7 +146,7 @@ describe('customer details', () => {
     expect(response.status).toBe(409);
   });
 
-  test('reports an email already in use without claiming to save', async () => {
+  test('returns a generic error for an email already in use', async () => {
     const { url, updateDetails } = await setup({ type: 'customer', id: 7 });
     updateDetails.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('Duplicate email', {
@@ -159,9 +159,9 @@ describe('customer details', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(changes),
     });
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      error: 'That email address is already in use. No changes were saved.',
+      error: 'Invalid email or password. No changes were saved.',
     });
   });
 

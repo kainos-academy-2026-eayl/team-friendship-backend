@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { onTestFinished, test } from 'vitest';
 import { createApp } from '../src/app';
-import type {
-  CustomerRepository,
-  NewCustomer,
+import {
+  type CustomerRepository,
+  DuplicateCustomerEmailError,
+  type NewCustomer,
 } from '../src/models/customerModel';
 
 const validRegistration = {
@@ -91,6 +92,18 @@ test('POST /register rejects invalid emails', async () => {
   assert.equal(response.status, 400);
   assert.equal(response.body.message, 'Enter a valid email address.');
   assert.equal(created.length, 0);
+});
+
+test('POST /register returns a generic error for an already registered email', async () => {
+  const { repository } = createRepository();
+  repository.create = async () => {
+    throw new DuplicateCustomerEmailError();
+  };
+
+  const response = await postRegistration(repository, validRegistration);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(response.body, { message: 'Invalid email or password.' });
 });
 
 test('POST /register rejects mismatched passwords', async () => {
