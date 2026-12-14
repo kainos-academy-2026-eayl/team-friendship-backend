@@ -259,6 +259,10 @@ This API is called **server-to-server** by the server-rendered frontend, never d
 | `POST /auth/logout`      | `{ refreshToken }` (optional)                | `204`                                                                                            |
 | Protected routes (`/me`) | `Authorization: Bearer <accessToken>` header | Route response, or `401` if the token is missing/invalid/expired                                 |
 - **Access tokens** are JWTs valid for 15 minutes (`expiresIn` seconds).
+- Login allows five failed attempts per account and per client address in a
+  15-minute window. A successful password check resets the account count and
+  refunds that client's attempt. Behind the frontend BFF, the backend sees the
+  BFF's address rather than the browser's address.
 - **Refresh tokens** are opaque, valid until `refreshExpiresAt` (7 days from login, never extended) and **single-use**: every refresh returns a new one. Reusing an old token revokes the whole login session.
 - Token responses are sent with `Cache-Control: no-store`.
 - A browser client calling this API directly would need a different contract (refresh token in an `HttpOnly` cookie with credentialed CORS); that is intentionally not supported.

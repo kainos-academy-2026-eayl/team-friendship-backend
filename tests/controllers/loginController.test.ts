@@ -2,20 +2,22 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createApp } from '../../src/app';
-import { LoginController } from '../../src/controllers/loginController';
+import {
+  LoginController,
+  TOO_MANY_ATTEMPTS_MESSAGE,
+} from '../../src/controllers/loginController';
 import type { AuthPrincipal } from '../../src/services/accessTokenService';
 import {
   type AuthService,
   type AuthTokens,
   InvalidRefreshTokenError,
 } from '../../src/services/authService';
+import { LoginAttemptLimiter } from '../../src/services/loginAttemptLimiter';
 import {
   type CustomerDetails,
   INVALID_CREDENTIALS_MESSAGE,
   InvalidCredentialsError,
   type LoginAccount,
-  TOO_MANY_ATTEMPTS_MESSAGE,
-  TooManyAttemptsError,
 } from '../../src/services/loginService';
 
 const customer: CustomerDetails = {
@@ -62,15 +64,14 @@ function fakeAuth(overrides: Partial<AuthContract> = {}): AuthContract {
 }
 
 async function startServer(
-  login: (
-    email: string,
-    password: string,
-    clientId: string,
-  ) => Promise<LoginAccount>,
+  login: (email: string, password: string) => Promise<LoginAccount>,
   auth: AuthContract = fakeAuth(),
+  limiter = new LoginAttemptLimiter(),
+  trustProxy = false,
 ) {
   const app = createApp();
-  app.use('/', new LoginController({ login }, auth).router());
+  if (trustProxy) app.set('trust proxy', true);
+  app.use('/', new LoginController({ login }, auth, limiter).router());
   const server = app.listen(0, '127.0.0.1');
   onTestFinished(
     () =>
@@ -83,12 +84,13 @@ async function startServer(
   return `http://127.0.0.1:${port}`;
 }
 
-function postLogin(baseUrl: string, body: unknown) {
+function postLogin(baseUrl: string, body: unknown, clientIp?: string) {
   return fetch(`${baseUrl}/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Origin: 'http://localhost:8000',
+      ...(clientIp ? { 'X-Forwarded-For': clientIp } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -96,11 +98,11 @@ function postLogin(baseUrl: string, body: unknown) {
 
 describe('POST /login', () => {
   test('returns 200, customer details and tokens for valid credentials', async () => {
-    const calls: [string, string, string][] = [];
+    const calls: [string, string][] = [];
     const sessions: (AuthPrincipal | number)[] = [];
     const baseUrl = await startServer(
-      async (email, password, clientId) => {
-        calls.push([email, password, clientId]);
+      async (email, password) => {
+        calls.push([email, password]);
         return customerAccount;
       },
       fakeAuth({
@@ -131,7 +133,7 @@ describe('POST /login', () => {
       refreshToken: tokens.refreshToken,
       refreshExpiresAt: tokens.refreshExpiresAt.toISOString(),
     });
-    expect(calls).toEqual([['ada@example.com', 'Password123!', '127.0.0.1']]);
+    expect(calls).toEqual([['ada@example.com', 'Password123!']]);
     expect(sessions).toEqual([{ type: 'customer', id: customer.customerID }]);
   });
 
@@ -167,20 +169,202 @@ describe('POST /login', () => {
   });
 
   test('returns 429 with Retry-After when attempts are exceeded', async () => {
-    const baseUrl = await startServer(async () => {
-      throw new TooManyAttemptsError(120);
+    const login = vi.fn(async () => {
+      throw new InvalidCredentialsError();
     });
-
+    const baseUrl = await startServer(login);
+    for (let i = 0; i < 5; i++) {
+      expect(
+        (
+          await postLogin(baseUrl, {
+            email: 'ada@example.com',
+            password: 'wrong',
+          })
+        ).status,
+      ).toBe(401);
+    }
     const response = await postLogin(baseUrl, {
-      email: 'ada@example.com',
-      password: 'Password123!',
+      email: 'ADA@example.com',
+      password: 'wrong',
     });
 
     expect(response.status).toBe(429);
-    expect(response.headers.get('retry-after')).toBe('120');
+    expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(await response.json()).toEqual({
       error: TOO_MANY_ATTEMPTS_MESSAGE,
     });
+    expect(login).toHaveBeenCalledTimes(5);
+  });
+
+  test('limits an account across clients before calling the service', async () => {
+    const login = vi.fn(async () => {
+      throw new InvalidCredentialsError();
+    });
+    const limiter = new LoginAttemptLimiter(5, 900_000, () => 0);
+    const baseUrl = await startServer(login, fakeAuth(), limiter, true);
+
+    for (let i = 1; i <= 5; i++) {
+      const response = await postLogin(
+        baseUrl,
+        { email: 'ada@example.com', password: 'wrong' },
+        `192.0.2.${i}`,
+      );
+      expect(response.status).toBe(401);
+    }
+    const blocked = await postLogin(
+      baseUrl,
+      { email: 'ADA@example.com', password: 'wrong' },
+      '192.0.2.6',
+    );
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('900');
+    expect(login).toHaveBeenCalledTimes(5);
+  });
+
+  test('limits a client across accounts and allows another client', async () => {
+    const login = vi.fn(async (_email: string, password: string) => {
+      if (password === 'correct') return customerAccount;
+      throw new InvalidCredentialsError();
+    });
+    const baseUrl = await startServer(login, fakeAuth(), undefined, true);
+    for (let i = 0; i < 5; i++) {
+      const response = await postLogin(
+        baseUrl,
+        { email: `user${i}@example.com`, password: 'wrong' },
+        '192.0.2.1',
+      );
+      expect(response.status).toBe(401);
+    }
+    const body = { email: 'other@example.com', password: 'correct' };
+    expect((await postLogin(baseUrl, body, '192.0.2.1')).status).toBe(429);
+    expect((await postLogin(baseUrl, body, '192.0.2.2')).status).toBe(200);
+  });
+
+  test('successful authentication resets the account limit even when session creation fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+    const login = async (_email: string, password: string) => {
+      if (password === 'correct') return customerAccount;
+      throw new InvalidCredentialsError();
+    };
+    const auth = fakeAuth({
+      startSession: async () => {
+        throw new Error('Session creation failed');
+      },
+    });
+    const baseUrl = await startServer(login, auth, undefined, true);
+    const request = (password: string, ip: number) =>
+      postLogin(
+        baseUrl,
+        { email: 'ada@example.com', password },
+        `192.0.2.${ip}`,
+      );
+
+    for (let i = 1; i <= 4; i++) {
+      expect((await request('wrong', i)).status).toBe(401);
+    }
+    expect((await request('correct', 5)).status).toBe(500);
+    for (let i = 6; i <= 10; i++) {
+      expect((await request('wrong', i)).status).toBe(401);
+    }
+    expect((await request('wrong', 11)).status).toBe(429);
+  });
+
+  test('successful authentication refunds the client attempt', async () => {
+    const login = async (_email: string, password: string) => {
+      if (password === 'correct') return customerAccount;
+      throw new InvalidCredentialsError();
+    };
+    const baseUrl = await startServer(login);
+    for (let i = 0; i < 4; i++) {
+      expect(
+        (
+          await postLogin(baseUrl, {
+            email: `user${i}@example.com`,
+            password: 'wrong',
+          })
+        ).status,
+      ).toBe(401);
+    }
+    expect(
+      (
+        await postLogin(baseUrl, {
+          email: 'success@example.com',
+          password: 'correct',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await postLogin(baseUrl, {
+          email: 'fifth@example.com',
+          password: 'wrong',
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await postLogin(baseUrl, {
+          email: 'sixth@example.com',
+          password: 'wrong',
+        })
+      ).status,
+    ).toBe(429);
+  });
+
+  test('allows login attempts again after the window expires', async () => {
+    let now = 0;
+    const limiter = new LoginAttemptLimiter(5, 1000, () => now);
+    const login = async (_email: string, password: string) => {
+      if (password === 'correct') return customerAccount;
+      throw new InvalidCredentialsError();
+    };
+    const baseUrl = await startServer(login, fakeAuth(), limiter);
+    const wrong = { email: 'ada@example.com', password: 'wrong' };
+    for (let i = 0; i < 5; i++) {
+      expect((await postLogin(baseUrl, wrong)).status).toBe(401);
+    }
+    expect((await postLogin(baseUrl, wrong)).status).toBe(429);
+    now = 1000;
+    expect(
+      (
+        await postLogin(baseUrl, {
+          email: 'ada@example.com',
+          password: 'correct',
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  test('reserves login attempts before concurrent authentication finishes', async () => {
+    let release!: () => void;
+    let allStarted!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      allStarted = resolve;
+    });
+    let calls = 0;
+    const baseUrl = await startServer(async () => {
+      calls++;
+      if (calls === 5) allStarted();
+      await gate;
+      throw new InvalidCredentialsError();
+    });
+    const body = { email: 'ada@example.com', password: 'wrong' };
+    const pending = Array.from({ length: 5 }, () => postLogin(baseUrl, body));
+    try {
+      await started;
+      expect((await postLogin(baseUrl, body)).status).toBe(429);
+    } finally {
+      release();
+    }
+    const responses = await Promise.all(pending);
+    expect(responses.map((response) => response.status)).toEqual([
+      401, 401, 401, 401, 401,
+    ]);
+    expect(calls).toBe(5);
   });
 
   test('returns a generic JSON error for unexpected service failures', async () => {
