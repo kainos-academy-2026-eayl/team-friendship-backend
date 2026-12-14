@@ -1,7 +1,9 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import type { PasswordResetRepository } from '../models/passwordResetModel';
+import { LoginAttemptLimiter } from '../services/loginAttemptLimiter';
 import { PasswordResetService } from '../services/passwordResetService';
+import { checkAccountRateLimit } from './accountRateLimit';
 
 const resetRequestSchema = z.object({
   email: z.string().trim().pipe(z.email()),
@@ -13,8 +15,15 @@ export function resetPassword(
   repository: PasswordResetRepository,
 ): RequestHandler {
   const service = new PasswordResetService(repository);
+  const limiter = new LoginAttemptLimiter(5, 60_000);
 
   return async (req, res, next) => {
+    if (
+      !checkAccountRateLimit(req.body?.email, '/reset-password', limiter, res)
+    ) {
+      return;
+    }
+
     const result = resetRequestSchema.safeParse(req.body ?? {});
     if (!result.success) {
       res.status(400).json({

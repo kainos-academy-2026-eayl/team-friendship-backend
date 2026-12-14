@@ -7,13 +7,22 @@ import {
   CustomerService,
   RegistrationValidationError,
 } from '../services/customerService';
+import { LoginAttemptLimiter } from '../services/loginAttemptLimiter';
+import { checkAccountRateLimit } from './accountRateLimit';
 
 export function registerCustomer(
   customerRepository: CustomerRepository,
 ): RequestHandler {
   const customerService = new CustomerService(customerRepository);
+  const limiter = new LoginAttemptLimiter(5, 60_000);
 
   return async (req, res, next) => {
+    if (
+      !checkAccountRateLimit(req.body?.customerEmail, '/register', limiter, res)
+    ) {
+      return;
+    }
+
     try {
       const customer = await customerService.register(req.body);
       res

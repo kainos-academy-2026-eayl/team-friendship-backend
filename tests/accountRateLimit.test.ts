@@ -104,6 +104,7 @@ test.each(cases)(
       { ...body, [emailField]: ' ADA@EXAMPLE.COM ' },
       '192.0.2.2',
     );
+
     assert.equal(blocked.status, 429);
     assert.equal(blocked.headers.get('retry-after'), '60');
     assert.deepEqual(await blocked.json(), {
@@ -133,3 +134,92 @@ test.each(cases)(
     assert.equal((await post(body)).status, success);
   },
 );
+
+test.each(cases)(
+  '$path counts invalid requests with an email before validation',
+  async ({ path, emailField, limit }) => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const server = createApp().listen(0, '127.0.0.1');
+    onTestFinished(async () => {
+      warning.mockRestore();
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    });
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    const post = (body: object) =>
+      fetch(`http://127.0.0.1:${address.port}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    for (const email of [undefined, '', '  ', 123]) {
+      assert.equal((await post({ [emailField]: email })).status, 400);
+    }
+
+    for (let attempt = 0; attempt < limit; attempt++) {
+      assert.equal((await post({ [emailField]: 'invalid-email' })).status, 400);
+    }
+    const blocked = await post({ [emailField]: ' INVALID-EMAIL ' });
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+    assert.equal((await post({ [emailField]: '' })).status, 400);
+  },
+);
+
+test('account limits are independent across endpoints and app instances', async () => {
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const servers = [
+    createApp().listen(0, '127.0.0.1'),
+    createApp().listen(0, '127.0.0.1'),
+  ];
+  onTestFinished(async () => {
+    warning.mockRestore();
+    await Promise.all(
+      servers.map(
+        (server) =>
+          new Promise<void>((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+          }),
+      ),
+    );
+  });
+  await Promise.all(servers.map((server) => once(server, 'listening')));
+
+  const post = (index: number, path: string, body: object) => {
+    const address = servers[index]?.address();
+    assert.ok(address && typeof address !== 'string');
+    return fetch(`http://127.0.0.1:${address.port}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  };
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    assert.equal(
+      (await post(0, '/register', { customerEmail: 'invalid-email' })).status,
+      400,
+    );
+  }
+  assert.equal(
+    (await post(0, '/register', { customerEmail: 'invalid-email' })).status,
+    429,
+  );
+  assert.equal(
+    (await post(0, '/forgot-password', { email: 'invalid-email' })).status,
+    400,
+  );
+  assert.equal(
+    (await post(0, '/reset-password', { email: 'invalid-email' })).status,
+    400,
+  );
+  assert.equal(
+    (await post(1, '/register', { customerEmail: 'invalid-email' })).status,
+    400,
+  );
+});
