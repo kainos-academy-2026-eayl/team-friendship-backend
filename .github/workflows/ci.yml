@@ -74,6 +74,7 @@ jobs:
       HUSKY: "0"
       PORT: "3000"
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARD_ENCRYPTION_KEY: ${{ secrets.CARD_ENCRYPTION_KEY }}
 
     steps:
       - uses: actions/checkout@v4
