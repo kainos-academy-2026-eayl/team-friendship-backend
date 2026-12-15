@@ -67,22 +67,60 @@ jobs:
     name: OWASP ZAP SCANS
     needs: gitleaks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      HUSKY: "0"
+      PORT: "3000"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          ref: main
-      - name: Building Docker Node-Goat Image
-        run: docker compose build
-      - name: Launching the app
-        run: docker compose up --detach
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start PostgreSQL
+        run: docker compose up --detach --wait db
+
+      - name: Create temporary JWT secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "JWT_ACCESS_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Start backend
+        run: npm start > "$RUNNER_TEMP/backend.log" 2>&1 &
+
+      - name: Wait for backend
+        run: |
+          for attempt in {1..30}; do
+            if curl -fs http://localhost:3000/health > /dev/null; then
+              echo "Backend is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Backend did not become ready"
+          cat "$RUNNER_TEMP/backend.log"
+          exit 1
 
       - name: OWASP ZAP
-        uses: zaproxy/action-baseline@v0.4.0
+        uses: zaproxy/action-baseline@v0.14.0
         with:
-          # Target URL
-          target: "http://localhost:8000"
-          fail_action: false
+          target: "http://localhost:3000"
+          fail_action: true
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: Security Tests
 
