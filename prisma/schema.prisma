@@ -98,6 +98,21 @@ model Order {
   appliedDiscountCode DiscountCode?  @relation(fields: [discountCodeID], references: [id], onDelete: SetNull)
   customer            Customer       @relation(fields: [customerID], references: [customerID])
   orderServices       OrderService[]
+  payment             Payment?
+}
+
+// One payment per order. Card number and expiry are AES-256-GCM encrypted; only the
+// last four digits are kept in plain text for display. The CVV is never stored.
+model Payment {
+  paymentID           Int      @id @default(autoincrement())
+  orderID             Int      @unique
+  order               Order    @relation(fields: [orderID], references: [orderID], onDelete: Cascade)
+  paymentReference    String   @unique
+  status              String
+  cardNumberEncrypted String
+  cardExpiryEncrypted String
+  cardLast4           String   @db.Char(4)
+  createdAt           DateTime @default(now())
 }
 
 model OrderService {

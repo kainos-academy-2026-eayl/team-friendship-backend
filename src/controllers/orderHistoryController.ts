@@ -60,6 +60,8 @@ export class OrderHistoryController {
         product: orderService.product.productName,
         quantity: orderService.quantity,
         status: order.status,
+        paymentReference: order.payment?.paymentReference ?? null,
+        cardLast4: order.payment?.cardLast4 ?? null,
       })),
     );
 

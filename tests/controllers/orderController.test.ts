@@ -25,6 +25,12 @@ const ORDER: OrderWithServices = {
   discountAmount: 0,
   discountCodeID: null,
   orderServices: [],
+  payment: {
+    paymentReference: 'PAY-0123456789ABCDEF',
+    status: 'succeeded',
+    cardLast4: '4242',
+    createdAt: new Date('2026-11-04T12:00:00Z'),
+  },
 };
 
 function createService() {
@@ -79,8 +85,11 @@ function postOrder(baseUrl: string, body: unknown) {
   });
 }
 
+const CARD = { cardNumber: '4242424242424242', expiryDate: '12/99' };
+
 const VALID_BODY = {
   customerID: CUSTOMER_ID,
+  payment: CARD,
   orderServices: [
     { productID: 1, quantity: 2 },
     { productID: 3, quantity: 1 },
@@ -99,6 +108,7 @@ describe('POST /orders', () => {
     expect(service.createOrder).toHaveBeenCalledWith(
       CUSTOMER_ID,
       VALID_BODY.orderServices,
+      CARD,
       undefined,
       undefined,
     );
@@ -117,6 +127,7 @@ describe('POST /orders', () => {
     expect(service.createOrder).toHaveBeenCalledWith(
       CUSTOMER_ID,
       VALID_BODY.orderServices,
+      CARD,
       { address: '14 Gift Lane', postcode: 'BT9 5AB' },
       undefined,
     );
@@ -134,6 +145,7 @@ describe('POST /orders', () => {
     expect(service.createOrder).toHaveBeenCalledWith(
       CUSTOMER_ID,
       VALID_BODY.orderServices,
+      CARD,
       undefined,
       'friendship12',
     );
@@ -156,18 +168,23 @@ describe('POST /orders', () => {
     expect(service.createOrder).toHaveBeenCalledWith(
       CUSTOMER_ID,
       VALID_BODY.orderServices,
+      CARD,
       undefined,
       'FREESTUFF',
     );
   });
 
   test.each([
-    ['missing order services', { customerID: CUSTOMER_ID }],
-    ['empty order services', { customerID: CUSTOMER_ID, orderServices: [] }],
+    ['missing order services', { customerID: CUSTOMER_ID, payment: CARD }],
+    [
+      'empty order services',
+      { customerID: CUSTOMER_ID, payment: CARD, orderServices: [] },
+    ],
     [
       'non-positive quantity',
       {
         customerID: CUSTOMER_ID,
+        payment: CARD,
         orderServices: [{ productID: 1, quantity: 0 }],
       },
     ],
@@ -175,6 +192,7 @@ describe('POST /orders', () => {
       'fractional quantity',
       {
         customerID: CUSTOMER_ID,
+        payment: CARD,
         orderServices: [{ productID: 1, quantity: 1.5 }],
       },
     ],
@@ -182,19 +200,40 @@ describe('POST /orders', () => {
       'duplicate products',
       {
         customerID: CUSTOMER_ID,
+        payment: CARD,
         orderServices: [
           { productID: 1, quantity: 1 },
           { productID: 1, quantity: 2 },
         ],
       },
     ],
-    ['missing customer id', { orderServices: [{ productID: 1, quantity: 1 }] }],
+    [
+      'missing customer id',
+      { payment: CARD, orderServices: [{ productID: 1, quantity: 1 }] },
+    ],
     ['address without postcode', { ...VALID_BODY, address: '14 Gift Lane' }],
     ['postcode without address', { ...VALID_BODY, postcode: 'BT9 5AB' }],
     ['blank address', { ...VALID_BODY, address: '   ', postcode: 'BT9 5AB' }],
     [
       'null postcode',
       { ...VALID_BODY, address: '14 Gift Lane', postcode: null },
+    ],
+    ['missing payment', { ...VALID_BODY, payment: undefined }],
+    [
+      'short card number',
+      { ...VALID_BODY, payment: { ...CARD, cardNumber: '4242' } },
+    ],
+    [
+      'non-numeric card number',
+      { ...VALID_BODY, payment: { ...CARD, cardNumber: '4242abcd42424242' } },
+    ],
+    [
+      'invalid expiry format',
+      { ...VALID_BODY, payment: { ...CARD, expiryDate: '13/30' } },
+    ],
+    [
+      'expired card',
+      { ...VALID_BODY, payment: { ...CARD, expiryDate: '01/20' } },
     ],
   ])('returns 400 for %s', async (_name, body) => {
     const { baseUrl, service } = await startServer();
@@ -204,6 +243,36 @@ describe('POST /orders', () => {
     expect(response.status).toBe(400);
     expect((await readBody(response)).error).toBe('Invalid order request');
     expect(service.createOrder).not.toHaveBeenCalled();
+  });
+
+  test('normalises spaced card numbers before passing them to the service', async () => {
+    const { baseUrl, service } = await startServer();
+
+    await postOrder(baseUrl, {
+      ...VALID_BODY,
+      payment: { cardNumber: '4242 4242 4242 4242', expiryDate: ' 12/99 ' },
+    });
+
+    expect(service.createOrder).toHaveBeenCalledWith(
+      CUSTOMER_ID,
+      VALID_BODY.orderServices,
+      CARD,
+      undefined,
+      undefined,
+    );
+  });
+
+  test('does not echo card details in validation errors', async () => {
+    const { baseUrl } = await startServer();
+
+    const response = await postOrder(baseUrl, {
+      ...VALID_BODY,
+      payment: { cardNumber: '9999888877', expiryDate: '01/20' },
+    });
+
+    const text = await response.text();
+    expect(response.status).toBe(400);
+    expect(text).not.toContain('9999888877');
   });
 
   test('returns 403 when ordering for another customer', async () => {
