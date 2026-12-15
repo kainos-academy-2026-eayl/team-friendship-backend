@@ -227,13 +227,38 @@ If your route reads a JSON request body, add `app.use(express.json({ limit: '100
 
 Environment variables are loaded from `.env` by [dotenv](https://github.com/motdotla/dotenv) at startup.
 
-| Variable            | Required | Description                                                                                          |
-| ------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| `PORT`              | yes      | Port the service listens on. The service exits at startup if it is missing or invalid.               |
-| `JWT_ACCESS_SECRET` | yes      | Secret for signing access tokens (at least 32 bytes). The service exits at startup if it is missing. |
+| Variable              | Required | Description                                                                                                                                                                            |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                | yes      | Port the service listens on. The service exits at startup if it is missing or invalid.                                                                                                 |
+| `JWT_ACCESS_SECRET`   | yes      | Secret for signing access tokens (at least 32 bytes). The service exits at startup if it is missing.                                                                                   |
+| `CARD_ENCRYPTION_KEY` | yes      | Base64-encoded 32-byte AES-256 key for encrypting stored card details. Generate one with `openssl rand -base64 32`. The service exits at startup if it is missing or the wrong length. |
 
 The server binds to `0.0.0.0` so it is reachable from outside a container. Add new variables to both your `.env` and [.env.example](.env.example).
 
+## Payment records
+
+`POST /orders` requires a `payment` object: `{ "cardNumber": "4242 4242 4242 4242", "expiryDate": "MM/YY" }`.
+The card number must be 16 digits (spaces and hyphens are removed) and the card
+must not have expired. There is no payment provider yet, so a valid card is
+recorded as a `succeeded` payment.
+
+Each order gets one row in the `Payment` table, written in the same transaction
+as the order, so an order cannot be saved without its payment record (and a
+failed order leaves no payment behind). The row stores:
+- a unique payment reference, such as `PAY-1A2B3C4D5E6F7A8B`;
+- the card number and expiry date, each encrypted with AES-256-GCM using
+  `CARD_ENCRYPTION_KEY` and a random IV (stored as `v1:<iv>:<auth tag>:<ciphertext>`);
+- the last four card digits in plain text, for display.
+
+The CVV is never sent to or stored by the backend. API responses
+(`/orders`, `/users/:id/orders` and `/order-history/:customerID`) include only the
+payment reference, status and last four digits; encrypted card fields are never
+selected from the database. Orders placed before this change have
+`payment: null`.
+
+Keep `CARD_ENCRYPTION_KEY` in a secret store (for example the Azure Key Vault),
+never in source control. Changing the key makes previously stored card details
+undecryptable.
 ## Cross-site request forgery (CSRF)
 
 The backend needs no anti-CSRF tokens. Browsers can't reach it (internal-only ingress), it ignores cookies, and it only accepts credentials sent explicitly as `Authorization: Bearer` headers by the frontend. CSRF tokens are enforced by the frontend, which holds the session cookies (threat model row T-02).

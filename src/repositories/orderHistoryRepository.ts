@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client';
+import { safePaymentSelect } from './orderRepository';
 
 export class OrderHistoryRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -14,6 +15,7 @@ export class OrderHistoryRepository {
             product: true,
           },
         },
+        payment: { select: safePaymentSelect },
       },
       orderBy: {
         dateCreated: 'desc',

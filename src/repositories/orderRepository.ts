@@ -1,16 +1,29 @@
 import type { Prisma, PrismaClient } from '../generated/prisma/client';
 import { calculateDiscount, type Discount } from '../models/discountModel';
-import type { DeliveryAddress, OrderItem } from '../models/orderModel';
+import type {
+  DeliveryAddress,
+  OrderItem,
+  PaymentRecord,
+} from '../models/orderModel';
 import {
   InsufficientStockError,
   OrderProductNotFoundError,
 } from '../services/orderService';
+
+// Encrypted card fields are deliberately never selected, so they cannot leak into API responses.
+export const safePaymentSelect = {
+  paymentReference: true,
+  status: true,
+  cardLast4: true,
+  createdAt: true,
+} satisfies Prisma.PaymentSelect;
 
 const orderWithServices = {
   orderServices: {
     include: { product: true },
     orderBy: { productID: 'asc' },
   },
+  payment: { select: safePaymentSelect },
 } satisfies Prisma.OrderInclude;
 
 export type OrderWithServices = Prisma.OrderGetPayload<{
@@ -25,6 +38,7 @@ export class OrderRepository {
   create(
     customerID: number,
     items: OrderItem[],
+    payment: PaymentRecord,
     deliveryAddress?: DeliveryAddress,
     discount?: Discount,
   ): Promise<OrderWithServices> {
@@ -84,6 +98,7 @@ export class OrderRepository {
           discountAmount,
           discountCodeID: discount?.id ?? null,
           orderServices: { create: items },
+          payment: { create: payment },
         },
         include: orderWithServices,
       });

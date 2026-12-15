@@ -1,10 +1,23 @@
+import { randomBytes } from 'node:crypto';
 import type { Discount } from '../models/discountModel';
-import type { DeliveryAddress, OrderItem } from '../models/orderModel';
+import type {
+  CardDetails,
+  DeliveryAddress,
+  OrderItem,
+} from '../models/orderModel';
 import type { DiscountCodeRepository } from '../repositories/discountCodeRepository';
 import type {
   OrderRepository,
   OrderWithServices,
 } from '../repositories/orderRepository';
+import type { CardEncryptionService } from './cardEncryptionService';
+
+// There is no payment provider yet, so a validated card is treated as a successful payment.
+export const PAYMENT_STATUS_SUCCEEDED = 'succeeded';
+
+export function generatePaymentReference(): string {
+  return `PAY-${randomBytes(8).toString('hex').toUpperCase()}`;
+}
 
 export class OrderNotFoundError extends Error {
   constructor(orderID: number) {
@@ -32,6 +45,7 @@ type OrderRepositoryContract = Pick<
   'create' | 'findById' | 'findByCustomerId'
 >;
 type DiscountLookup = Pick<DiscountCodeRepository, 'findUsableByCode'>;
+type CardEncryptor = Pick<CardEncryptionService, 'encrypt'>;
 
 export class InvalidDiscountCodeError extends Error {
   constructor() {
@@ -44,11 +58,13 @@ export class OrderService {
   constructor(
     private readonly repository: OrderRepositoryContract,
     private readonly discounts: DiscountLookup,
+    private readonly cards: CardEncryptor,
   ) {}
 
   async createOrder(
     customerID: number,
     items: OrderItem[],
+    card: CardDetails,
     deliveryAddress?: DeliveryAddress,
     discountCode?: string,
   ): Promise<OrderWithServices> {
@@ -60,7 +76,20 @@ export class OrderService {
         throw new InvalidDiscountCodeError();
       }
     }
-    return this.repository.create(customerID, items, deliveryAddress, discount);
+    const payment = {
+      paymentReference: generatePaymentReference(),
+      status: PAYMENT_STATUS_SUCCEEDED,
+      cardNumberEncrypted: this.cards.encrypt(card.cardNumber),
+      cardExpiryEncrypted: this.cards.encrypt(card.expiryDate),
+      cardLast4: card.cardNumber.slice(-4),
+    };
+    return this.repository.create(
+      customerID,
+      items,
+      payment,
+      deliveryAddress,
+      discount,
+    );
   }
 
   // Orders belonging to other customers are reported as missing so their existence is not revealed.
