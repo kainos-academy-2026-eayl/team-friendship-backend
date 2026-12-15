@@ -54,6 +54,7 @@ export class CardEncryptionService {
       ALGORITHM,
       this.key,
       Buffer.from(iv, 'base64'),
+      { authTagLength: 16 },
     );
     decipher.setAuthTag(Buffer.from(authTag, 'base64'));
     return Buffer.concat([
