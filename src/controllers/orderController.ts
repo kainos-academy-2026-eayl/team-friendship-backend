@@ -37,6 +37,25 @@ function requiredText(label: string, maxLength: number) {
     });
 }
 
+function isUnexpired(expiry: string, now = new Date()): boolean {
+  const [month, year] = expiry.split('/').map(Number);
+  // Cards are valid until the end of their expiry month.
+  return new Date(2000 + (year ?? 0), month ?? 0, 1) > now;
+}
+
+// Error messages never echo the submitted card values.
+export const cardDetailsSchema = z.object({
+  cardNumber: z
+    .string({ error: 'Card number must be text' })
+    .transform((value) => value.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^\d{16}$/, 'Card number must be 16 digits')),
+  expiryDate: z
+    .string({ error: 'Expiry date must be text' })
+    .trim()
+    .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Expiry date must be MM/YY')
+    .refine(isUnexpired, 'Card has expired'),
+});
+
 export const createOrderSchema = z
   .object({
     customerID: positiveId('Customer id'),
@@ -44,6 +63,7 @@ export const createOrderSchema = z
     address: requiredText('Address', 255).optional(),
     postcode: requiredText('Postcode', 10).optional(),
     discountCode: requiredText('Discount code', 50).optional(),
+    payment: cardDetailsSchema,
     orderServices: z
       .array(
         z.object({
@@ -115,7 +135,8 @@ export class OrderController {
       return;
     }
 
-    const { address, postcode, discountCode, orderServices } = result.data;
+    const { address, postcode, discountCode, orderServices, payment } =
+      result.data;
     const deliveryAddress =
       address !== undefined && postcode !== undefined
         ? { address, postcode }
@@ -124,6 +145,7 @@ export class OrderController {
     const order = await this.service.createOrder(
       customerId,
       orderServices,
+      payment,
       deliveryAddress,
       discountCode,
     );

@@ -23,6 +23,23 @@ const orders = [
         product: { productName: 'Bag of Marbles' },
       },
     ],
+    payment: { paymentReference: 'PAY-0123456789ABCDEF', cardLast4: '1234' },
+  },
+  {
+    orderID: 2,
+    customerID: 6,
+    dateCreated: new Date('2026-10-01T10:00:00Z'),
+    status: 'Delivered',
+    orderServices: [
+      {
+        orderID: 2,
+        productID: 1,
+        quantity: 1,
+        product: { productName: 'Bag of Marbles' },
+      },
+    ],
+    // Orders placed before payment records existed.
+    payment: null,
   },
 ];
 
@@ -60,7 +77,7 @@ async function get(baseUrl: string, customerId: number, tokenFor: number) {
 }
 
 describe('OrderHistoryController', () => {
-  test('returns the order history for the authenticated customer', async () => {
+  test('returns the order history with each order’s payment reference', async () => {
     const { baseUrl, findOrders } = await startServer();
 
     const response = await get(baseUrl, 6, 6);
@@ -74,6 +91,17 @@ describe('OrderHistoryController', () => {
           product: 'Bag of Marbles',
           quantity: 2,
           status: 'Delivered',
+          paymentReference: 'PAY-0123456789ABCDEF',
+          cardLast4: '1234',
+        },
+        {
+          orderId: 2,
+          date: '01 Oct 2026',
+          product: 'Bag of Marbles',
+          quantity: 1,
+          status: 'Delivered',
+          paymentReference: null,
+          cardLast4: null,
         },
       ],
     });

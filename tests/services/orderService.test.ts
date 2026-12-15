@@ -1,5 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { OrderWithServices } from '../../src/repositories/orderRepository';
+import type {
+  OrderRepository,
+  OrderWithServices,
+} from '../../src/repositories/orderRepository';
 import {
   InvalidDiscountCodeError,
   OrderNotFoundError,
@@ -7,6 +10,7 @@ import {
 } from '../../src/services/orderService';
 
 const FRIENDSHIP12 = { id: 1, code: 'FRIENDSHIP12', percentOff: 12 };
+const CARD = { cardNumber: '4242424242421234', expiryDate: '12/30' };
 
 function order(customerID: number): OrderWithServices {
   return {
@@ -20,12 +24,15 @@ function order(customerID: number): OrderWithServices {
     discountAmount: 0,
     discountCodeID: null,
     orderServices: [],
+    payment: null,
   };
 }
 
 function createService(found: OrderWithServices | null = order(1)) {
   const repository = {
-    create: vi.fn(async () => order(1)),
+    create: vi.fn(async (..._args: Parameters<OrderRepository['create']>) =>
+      order(1),
+    ),
     findById: vi.fn(async () => found),
     findByCustomerId: vi.fn(async () => [order(1)]),
   };
@@ -34,10 +41,12 @@ function createService(found: OrderWithServices | null = order(1)) {
       code.trim().toUpperCase() === 'FRIENDSHIP12' ? FRIENDSHIP12 : null,
     ),
   };
+  const cards = { encrypt: vi.fn((value: string) => `encrypted(${value})`) };
   return {
-    service: new OrderService(repository, discounts),
+    service: new OrderService(repository, discounts, cards),
     repository,
     discounts,
+    cards,
   };
 }
 
@@ -46,10 +55,13 @@ describe('OrderService', () => {
     const { service, repository } = createService();
     const items = [{ productID: 3, quantity: 2 }];
 
-    await expect(service.createOrder(1, items)).resolves.toEqual(order(1));
+    await expect(service.createOrder(1, items, CARD)).resolves.toEqual(
+      order(1),
+    );
     expect(repository.create).toHaveBeenCalledWith(
       1,
       items,
+      expect.any(Object),
       undefined,
       undefined,
     );
@@ -60,10 +72,11 @@ describe('OrderService', () => {
     const items = [{ productID: 3, quantity: 2 }];
     const deliveryAddress = { address: '14 Gift Lane', postcode: 'BT9 5AB' };
 
-    await service.createOrder(1, items, deliveryAddress);
+    await service.createOrder(1, items, CARD, deliveryAddress);
     expect(repository.create).toHaveBeenCalledWith(
       1,
       items,
+      expect.any(Object),
       deliveryAddress,
       undefined,
     );
@@ -73,11 +86,12 @@ describe('OrderService', () => {
     const { service, repository, discounts } = createService();
     const items = [{ productID: 3, quantity: 2 }];
 
-    await service.createOrder(1, items, undefined, 'friendship12');
+    await service.createOrder(1, items, CARD, undefined, 'friendship12');
     expect(discounts.findUsableByCode).toHaveBeenCalledWith('friendship12');
     expect(repository.create).toHaveBeenCalledWith(
       1,
       items,
+      expect.any(Object),
       undefined,
       FRIENDSHIP12,
     );
@@ -90,6 +104,7 @@ describe('OrderService', () => {
       service.createOrder(
         1,
         [{ productID: 3, quantity: 2 }],
+        CARD,
         undefined,
         'NOPE',
       ),
@@ -100,8 +115,35 @@ describe('OrderService', () => {
   test('createOrder skips the lookup when no code is given', async () => {
     const { service, discounts } = createService();
 
-    await service.createOrder(1, [{ productID: 3, quantity: 2 }]);
+    await service.createOrder(1, [{ productID: 3, quantity: 2 }], CARD);
     expect(discounts.findUsableByCode).not.toHaveBeenCalled();
+  });
+
+  test('createOrder records a payment with encrypted card details and only the last 4 digits in plain text', async () => {
+    const { service, repository } = createService();
+
+    await service.createOrder(1, [{ productID: 3, quantity: 2 }], CARD);
+
+    const payment = repository.create.mock.calls[0]?.[2];
+    expect(payment).toEqual({
+      paymentReference: expect.stringMatching(/^PAY-[0-9A-F]{16}$/),
+      status: 'succeeded',
+      cardNumberEncrypted: 'encrypted(4242424242421234)',
+      cardExpiryEncrypted: 'encrypted(12/30)',
+      cardLast4: '1234',
+    });
+  });
+
+  test('createOrder gives each payment a unique reference', async () => {
+    const { service, repository } = createService();
+
+    await service.createOrder(1, [{ productID: 3, quantity: 2 }], CARD);
+    await service.createOrder(1, [{ productID: 3, quantity: 2 }], CARD);
+
+    const [first, second] = repository.create.mock.calls.map(
+      (call) => call[2]?.paymentReference,
+    );
+    expect(first).not.toBe(second);
   });
 
   test('getOrderForCustomer returns an order owned by the customer', async () => {

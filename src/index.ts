@@ -25,6 +25,7 @@ import { RefreshTokenRepository } from './repositories/refreshTokenRepository';
 import { AccessTokenService } from './services/accessTokenService';
 import { AuthService } from './services/authService';
 import { BasketService } from './services/basketService';
+import { CardEncryptionService } from './services/cardEncryptionService';
 import { LoginService } from './services/loginService';
 import { OrderHistoryService } from './services/orderHistoryService';
 import { OrderService } from './services/orderService';
@@ -44,6 +45,11 @@ if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) {
 if (!process.env.JWT_ACCESS_SECRET) {
   throw new Error('JWT_ACCESS_SECRET environment variable is not set');
 }
+
+// Fails at startup if the key is missing or malformed, rather than on the first order.
+const cardEncryption = new CardEncryptionService(
+  process.env.CARD_ENCRYPTION_KEY,
+);
 
 const app = createApp();
 const prisma = createPrismaClient();
@@ -81,7 +87,7 @@ app.use('/admin', adminController.router());
 const discountCodes = new DiscountCodeRepository(prisma);
 
 const orderController = new OrderController(
-  new OrderService(new OrderRepository(prisma), discountCodes),
+  new OrderService(new OrderRepository(prisma), discountCodes, cardEncryption),
 );
 app.use('/', orderController.router());
 
