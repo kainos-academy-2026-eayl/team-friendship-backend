@@ -205,7 +205,17 @@ resource "azurerm_container_app" "frontend" {
         name  = "BACKEND_URL"
         value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
       }
+      env {
+        name        = "CSRF_SECRET"
+        secret_name = "csrf-secret-ref"
+      }
     }
+  }
+
+  secret {
+    name                = "csrf-secret-ref"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/CSRF-SECRET"
+    identity            = azurerm_user_assigned_identity.app.id
   }
 }
 
