@@ -235,6 +235,19 @@ and submit the form to `POST /reset-password` with
 `{ "email": "...", "token": "...", "password": "..." }`. The service hashes the
 new password before updating the customer record.
 
+### Account request limits
+
+Each backend instance limits requests per normalized email address, in separate
+one-minute windows: five for `/register`, three for `/forgot-password`, and five
+for `/reset-password`. Requests over the limit receive `429` and a `Retry-After`
+header. Limit events are logged without email addresses or reset tokens.
+
+These in-memory limits reset on restart and are not shared across instances.
+Requests without an email address are rejected by normal validation rather than
+counted. The frontend applies separate per-IP limits to browser requests. Other
+applications within the Container Apps environment can reach the backend
+directly and bypass the frontend's IP limits.
+
 ## Authentication
 
 This API is called **server-to-server** by the server-rendered frontend, never directly by the browser. Tokens are therefore exchanged in JSON bodies; the backend sets **no cookies**. The frontend stores the tokens in its own `HttpOnly`, `SameSite=Lax` (and `Secure` in production) cookies for the browser.
@@ -246,6 +259,10 @@ This API is called **server-to-server** by the server-rendered frontend, never d
 | `POST /auth/logout`      | `{ refreshToken }` (optional)                | `204`                                                                                            |
 | Protected routes (`/me`) | `Authorization: Bearer <accessToken>` header | Route response, or `401` if the token is missing/invalid/expired                                 |
 - **Access tokens** are JWTs valid for 15 minutes (`expiresIn` seconds).
+- Login allows five failed attempts per account and per client address in a
+  15-minute window. A successful password check resets the account count and
+  refunds that client's attempt. Behind the frontend BFF, the backend sees the
+  BFF's address rather than the browser's address.
 - **Refresh tokens** are opaque, valid until `refreshExpiresAt` (7 days from login, never extended) and **single-use**: every refresh returns a new one. Reusing an old token revokes the whole login session.
 - Token responses are sent with `Cache-Control: no-store`.
 - A browser client calling this API directly would need a different contract (refresh token in an `HttpOnly` cookie with credentialed CORS); that is intentionally not supported.

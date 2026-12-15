@@ -11,11 +11,14 @@ import {
   type AuthTokens,
   InvalidRefreshTokenError,
 } from '../services/authService';
+import { LoginAttemptLimiter } from '../services/loginAttemptLimiter';
 import {
   InvalidCredentialsError,
   type LoginService,
-  TooManyAttemptsError,
 } from '../services/loginService';
+
+export const TOO_MANY_ATTEMPTS_MESSAGE =
+  'Too many login attempts. Please try again later.';
 
 export const loginSchema = z.object({
   email: z
@@ -43,6 +46,7 @@ export class LoginController {
   constructor(
     private readonly service: LoginServiceContract,
     private readonly authService: AuthServiceContract,
+    private readonly limiter = new LoginAttemptLimiter(),
   ) {}
 
   login = async (req: Request, res: Response): Promise<void> => {
@@ -55,11 +59,23 @@ export class LoginController {
       return;
     }
 
+    const clientKey = `client:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`;
+    const accountKey = `account:${result.data.email.toLowerCase()}`;
+    const attempt = this.limiter.consume([clientKey, accountKey]);
+    if (!attempt.allowed) {
+      res
+        .status(429)
+        .set('Retry-After', String(attempt.retryAfterSeconds))
+        .json({ error: TOO_MANY_ATTEMPTS_MESSAGE });
+      return;
+    }
+
     const account = await this.service.login(
       result.data.email,
       result.data.password,
-      req.ip ?? req.socket.remoteAddress ?? 'unknown',
     );
+    this.limiter.reset(accountKey);
+    this.limiter.refund(clientKey, attempt.reservation);
     const tokens = await this.authService.startSession(account.principal);
 
     this.sendTokens(res, tokens, {
@@ -125,13 +141,6 @@ export class LoginController {
         }
         if (error instanceof InvalidRefreshTokenError) {
           res.status(401).json({ error: error.message });
-          return;
-        }
-        if (error instanceof TooManyAttemptsError) {
-          res
-            .status(429)
-            .set('Retry-After', String(error.retryAfterSeconds))
-            .json({ error: error.message });
           return;
         }
         console.error('Unexpected login error', error);
