@@ -221,6 +221,16 @@ Environment variables are loaded from `.env` by [dotenv](https://github.com/motd
 
 The server binds to `0.0.0.0` so it is reachable from outside a container. Add new variables to both your `.env` and [.env.example](.env.example).
 
+## Cross-site request forgery (CSRF)
+
+The backend needs no anti-CSRF tokens. Browsers can't reach it (internal-only ingress), it ignores cookies, and it only accepts credentials sent explicitly as `Authorization: Bearer` headers by the frontend. CSRF tokens are enforced by the frontend, which holds the session cookies (threat model row T-02).
+
+The frontend container needs a `CSRF_SECRET` environment variable, which [root_main.tf](my-infrastructure/modules/root/root_main.tf) reads from the Key Vault secret `CSRF-SECRET`. Create that secret before deploying, or the frontend will not start:
+
+```sh
+az keyvault secret set --vault-name <key-vault-name> --name CSRF-SECRET --value "$(openssl rand -base64 48)"
+```
+
 ## Password reset
 
 Set `FRONTEND_URL` to the frontend origin where the `/reset_password` page is hosted.
