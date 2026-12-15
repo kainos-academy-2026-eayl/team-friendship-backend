@@ -53,7 +53,7 @@ test('GET /health returns service status and uptime', async () => {
 
   assert.match(response.headers.get('content-type') ?? '', /application\/json/);
 
-  const body = (await response.json()) as { status: string; uptime: number; };
+  const body = (await response.json()) as { status: string; uptime: number };
   assert.equal(body.status, 'ok');
   assert.equal(typeof body.uptime, 'number');
   assert.ok(body.uptime >= 0);
