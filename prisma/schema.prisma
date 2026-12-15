@@ -36,6 +36,23 @@ model Staff {
   staffEmail        String         @unique
   staffPassword     String
   refreshTokens     RefreshToken[]
+  adminAuditLogs    AdminAuditLog[]
+}
+
+// Append-only record of changes made through the admin portal.
+model AdminAuditLog {
+  auditLogID  Int      @id @default(autoincrement())
+  staffID     Int?
+  staff       Staff?   @relation(fields: [staffID], references: [staffID], onDelete: SetNull)
+  actorEmail  String
+  action      String
+  entityType  String
+  entityID    Int?
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([staffID])
 }
 
 model RefreshToken {
