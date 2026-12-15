@@ -57,8 +57,21 @@ The backend exposes the protected endpoints used by the frontend admin portal:
   products with fewer than five units in stock. Sales periods use the
   `Europe/London` timezone; only `paid` and `completed` orders count as sales.
 - `POST /admin/products/:id/reorder` atomically adds 20 units to the product
-  stock. Only a staff account whose `staffRole` is `ADMIN` may access either
-  admin endpoint; customer accounts and other staff roles are denied.
+  stock and records the change in the admin audit log.
+- `GET /admin/audit-log?limit=20` returns the most recent admin changes, newest
+  first (`limit` 1-100, default 20), as
+  `{ "entries": [{ "id", "occurredAt", "actorEmail", "action", "description" }] }`.
+
+Only a staff account whose `staffRole` is `ADMIN` may access the admin
+endpoints; customer accounts and other staff roles are denied.
+
+Every admin change is written to the `AdminAuditLog` table in the **same
+database transaction** as the change, so a change cannot be saved without its
+log entry; failed changes are not logged. Each entry stores the admin's staff ID
+and a snapshot of their email, the action, the affected entity and a
+description. Entries are only ever inserted: there is no API to edit or delete
+them. When adding a new admin action, write its audit entry inside the same
+transaction.
 
 Staff accounts are stored separately from customers and include a unique email
 and an Argon2-hashed password. The staff availability field is informational and
