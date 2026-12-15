@@ -41,7 +41,7 @@ export function forgotPassword(
         const frontendUrl = (
           process.env.FRONTEND_URL ?? 'http://localhost:8000'
         ).replace(/\/+$/, '');
-        const resetUrl = `${frontendUrl}/reset_password?email=${encodeURIComponent(resetRequest.email)}&token=${resetRequest.token}`;
+        const resetUrl = `${frontendUrl}/reset_password#email=${encodeURIComponent(resetRequest.email)}&token=${encodeURIComponent(resetRequest.token)}`;
         const htmlResetUrl = resetUrl.replaceAll('&', '&amp;');
 
         await sendEmail({
@@ -69,7 +69,7 @@ export function forgotPassword(
 
     <p style="font-size:12px;color:#666;">
       If the button doesn’t work, copy and paste this address into your browser:<br />
-      <a href="${htmlResetUrl}">${resetUrl}</a>
+      <a href="${htmlResetUrl}">${htmlResetUrl}</a>
     </p>
   </body>
 </html>

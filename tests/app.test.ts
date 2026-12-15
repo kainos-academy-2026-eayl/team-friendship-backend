@@ -112,7 +112,7 @@ test('POST /forgot-password accepts a valid email request shape', async () => {
   assert.equal(sendEmail.mock.calls[0]?.[0].to, 'ada@example.com');
   assert.match(
     sendEmail.mock.calls[0]?.[0].html ?? '',
-    /http:\/\/localhost:8000\/reset_password\?email=ada%40example\.com&amp;token=[a-f0-9]{64}/,
+    /http:\/\/localhost:8000\/reset_password#email=ada%40example\.com&amp;token=[a-f0-9]{64}/,
   );
   assert.equal(
     passwordResetRepository.createResetToken.mock.calls[0]?.[0],
