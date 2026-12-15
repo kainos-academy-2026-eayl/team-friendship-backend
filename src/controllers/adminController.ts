@@ -13,7 +13,7 @@ import type { LoginRepository } from '../repositories/loginRepository';
 
 type AdminDataRepository = Pick<
   AdminRepository,
-  'getDashboard' | 'reorderStock'
+  'getDashboard' | 'reorderStock' | 'listAuditLog'
 >;
 type PrincipalRoleRepository = Pick<LoginRepository, 'findRoleByPrincipal'>;
 
@@ -23,6 +23,7 @@ const productIdSchema = z
   .regex(/^[1-9]\d*$/)
   .transform(Number)
   .pipe(z.number().int().positive());
+const auditLogLimitSchema = z.coerce.number().int().min(1).max(100);
 
 export class AdminController {
   constructor(
@@ -48,8 +49,30 @@ export class AdminController {
       return;
     }
 
-    const product = await this.repository.reorderStock(productID.data);
+    const principal = res.locals.principal;
+    if (!principal) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+
+    const product = await this.repository.reorderStock(
+      productID.data,
+      principal.id,
+    );
     res.set('Cache-Control', 'no-store').status(200).json({ product });
+  };
+
+  auditLog = async (req: Request, res: Response): Promise<void> => {
+    const limit = auditLogLimitSchema.safeParse(req.query.limit ?? 20);
+    if (!limit.success) {
+      res
+        .status(400)
+        .json({ error: 'Limit must be a whole number from 1 to 100' });
+      return;
+    }
+
+    const entries = await this.repository.listAuditLog(limit.data);
+    res.status(200).json({ entries });
   };
 
   router(): Router {
@@ -61,6 +84,7 @@ export class AdminController {
     });
     router.use(this.requireAdmin);
     router.get('/dashboard', this.dashboard);
+    router.get('/audit-log', this.auditLog);
     router.post('/products/:id/reorder', this.reorderStock);
     router.use(this.handleError);
 
