@@ -2,7 +2,6 @@ import argon2 from 'argon2';
 import type { Customer, Staff } from '../generated/prisma/client';
 import type { LoginRepository } from '../repositories/loginRepository';
 import type { AuthPrincipal } from './accessTokenService';
-import { LoginAttemptLimiter } from './loginAttemptLimiter';
 
 export type CustomerDetails = Omit<Customer, 'customerPassword'>;
 export type StaffDetails = Omit<Staff, 'staffPassword'>;
@@ -25,16 +24,6 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
-export const TOO_MANY_ATTEMPTS_MESSAGE =
-  'Too many login attempts. Please try again later.';
-
-export class TooManyAttemptsError extends Error {
-  constructor(readonly retryAfterSeconds: number) {
-    super(TOO_MANY_ATTEMPTS_MESSAGE);
-    this.name = 'TooManyAttemptsError';
-  }
-}
-
 type LoginRepositoryContract = Pick<
   LoginRepository,
   'findCustomerByEmail' | 'findStaffByEmail'
@@ -53,32 +42,15 @@ async function verifyPassword(hash: string, password: string) {
 }
 
 export class LoginService {
-  constructor(
-    private readonly repository: LoginRepositoryContract,
-    private readonly limiter = new LoginAttemptLimiter(),
-  ) {}
+  constructor(private readonly repository: LoginRepositoryContract) {}
 
-  async login(
-    email: string,
-    password: string,
-    clientId: string,
-  ): Promise<LoginAccount> {
-    const clientKey = `client:${clientId}`;
-    const accountKey = `account:${email.toLowerCase()}`;
-
-    const check = this.limiter.consume([clientKey, accountKey]);
-    if (!check.allowed) {
-      throw new TooManyAttemptsError(check.retryAfterSeconds);
-    }
-
+  async login(email: string, password: string): Promise<LoginAccount> {
     const staff = await this.repository.findStaffByEmail(email);
     if (staff) {
       if (!(await verifyPassword(staff.staffPassword, password))) {
         throw new InvalidCredentialsError();
       }
 
-      this.limiter.reset(accountKey);
-      this.limiter.refund(clientKey, check.reservation);
       const { staffPassword: _staffPassword, ...details } = staff;
       return {
         principal: { type: 'staff', id: staff.staffID },
@@ -96,10 +68,6 @@ export class LoginService {
     if (!(await verifyPassword(customer.customerPassword, password))) {
       throw new InvalidCredentialsError();
     }
-
-    // Successful logins don't count towards either limit.
-    this.limiter.reset(accountKey);
-    this.limiter.refund(clientKey, check.reservation);
 
     const { customerPassword: _customerPassword, ...details } = customer;
     return {
