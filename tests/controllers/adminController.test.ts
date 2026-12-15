@@ -16,6 +16,16 @@ const dashboard: AdminDashboard = {
   ],
 };
 
+const auditEntries = [
+  {
+    id: 3,
+    occurredAt: '2026-12-14T11:30:00.000Z',
+    actorEmail: 'admin@friendshop.com',
+    action: 'Stock reordered',
+    description: 'Added 20 units to Empty shelf (stock 0 → 20)',
+  },
+];
+
 async function startServer(
   role: 'admin' | 'STAFF' | 'customer' | null = 'admin',
 ) {
@@ -38,6 +48,7 @@ async function startServer(
       productName: 'Empty shelf',
       productStock: 20,
     })),
+    listAuditLog: vi.fn(async () => auditEntries),
   };
   const customers = {
     findRoleByPrincipal: vi.fn(async (principal) =>
@@ -143,7 +154,7 @@ describe('admin endpoints', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(repository.reorderStock).toHaveBeenCalledWith(7);
+    expect(repository.reorderStock).toHaveBeenCalledWith(7, 42);
     expect(await response.json()).toEqual({
       product: {
         productID: 7,
@@ -151,5 +162,46 @@ describe('admin endpoints', () => {
         productStock: 20,
       },
     });
+  });
+
+  test('returns the admin audit log with a default limit of 20', async () => {
+    const { baseUrl, repository } = await startServer();
+
+    const response = await fetch(`${baseUrl}/admin/audit-log`, {
+      headers: { 'x-user-id': '42', 'x-user-type': 'staff' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(repository.listAuditLog).toHaveBeenCalledWith(20);
+    expect(await response.json()).toEqual({ entries: auditEntries });
+  });
+
+  test.each(['0', '101', '1.5', 'abc'])(
+    'rejects audit log limit %s',
+    async (limit) => {
+      const { baseUrl, repository } = await startServer();
+
+      const response = await fetch(
+        `${baseUrl}/admin/audit-log?limit=${limit}`,
+        {
+          headers: { 'x-user-id': '42', 'x-user-type': 'staff' },
+        },
+      );
+
+      expect(response.status).toBe(400);
+      expect(repository.listAuditLog).not.toHaveBeenCalled();
+    },
+  );
+
+  test('forbids non-admin staff from reading the audit log', async () => {
+    const { baseUrl, repository } = await startServer('STAFF');
+
+    const response = await fetch(`${baseUrl}/admin/audit-log`, {
+      headers: { 'x-user-id': '42', 'x-user-type': 'staff' },
+    });
+
+    expect(response.status).toBe(403);
+    expect(repository.listAuditLog).not.toHaveBeenCalled();
   });
 });

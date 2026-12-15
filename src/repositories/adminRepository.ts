@@ -16,6 +16,16 @@ export type AdminDashboard = {
   lowStockProducts: LowStockProduct[];
 };
 
+export type AdminAuditLogEntry = {
+  id: number;
+  occurredAt: string;
+  actorEmail: string;
+  action: string;
+  description: string;
+};
+
+export const REORDER_QUANTITY = 20;
+
 export class AdminProductNotFoundError extends Error {
   constructor(productID: number) {
     super(`Product ${productID} not found`);
@@ -69,16 +79,39 @@ export class AdminRepository {
     };
   }
 
-  async reorderStock(productID: number): Promise<LowStockProduct> {
+  async reorderStock(
+    productID: number,
+    staffID: number,
+  ): Promise<LowStockProduct> {
     try {
-      return await this.prisma.product.update({
-        where: { productID },
-        data: { productStock: { increment: 20 } },
-        select: {
-          productID: true,
-          productName: true,
-          productStock: true,
-        },
+      return await this.prisma.$transaction(async (tx) => {
+        const product = await tx.product.update({
+          where: { productID },
+          data: { productStock: { increment: REORDER_QUANTITY } },
+          select: {
+            productID: true,
+            productName: true,
+            productStock: true,
+          },
+        });
+        const staff = await tx.staff.findUnique({
+          where: { staffID },
+          select: { staffEmail: true },
+        });
+        if (!staff) {
+          throw new Error(`Staff ${staffID} not found while auditing reorder`);
+        }
+        await tx.adminAuditLog.create({
+          data: {
+            staffID,
+            actorEmail: staff.staffEmail,
+            action: 'Stock reordered',
+            entityType: 'Product',
+            entityID: product.productID,
+            description: `Added ${REORDER_QUANTITY} units to ${product.productName} (stock ${product.productStock - REORDER_QUANTITY} → ${product.productStock})`,
+          },
+        });
+        return product;
       });
     } catch (error) {
       if (
@@ -89,5 +122,26 @@ export class AdminRepository {
       }
       throw error;
     }
+  }
+
+  async listAuditLog(limit: number): Promise<AdminAuditLogEntry[]> {
+    const entries = await this.prisma.adminAuditLog.findMany({
+      orderBy: [{ createdAt: 'desc' }, { auditLogID: 'desc' }],
+      take: limit,
+      select: {
+        auditLogID: true,
+        createdAt: true,
+        actorEmail: true,
+        action: true,
+        description: true,
+      },
+    });
+    return entries.map((entry) => ({
+      id: entry.auditLogID,
+      occurredAt: entry.createdAt.toISOString(),
+      actorEmail: entry.actorEmail,
+      action: entry.action,
+      description: entry.description,
+    }));
   }
 }
