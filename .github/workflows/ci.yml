@@ -119,7 +119,7 @@ jobs:
       - name: OWASP ZAP
         uses: zaproxy/action-baseline@v0.14.0
         with:
-          target: "http://localhost:3000"
+          target: "http://localhost:3000/products"
           fail_action: true
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: Security Tests
