@@ -43,6 +43,14 @@ test('GET /health returns service status and uptime', async () => {
 
   const response = await fetch(`http://127.0.0.1:${address.port}/health`);
   assert.equal(response.status, 200);
+
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(
+    response.headers.get('cross-origin-resource-policy'),
+    'same-origin',
+  );
+  assert.equal(response.headers.get('x-powered-by'), null);
+
   assert.match(response.headers.get('content-type') ?? '', /application\/json/);
 
   const body = (await response.json()) as { status: string; uptime: number };
