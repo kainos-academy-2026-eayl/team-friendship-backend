@@ -29,6 +29,15 @@ export function createApp(
 ): Express {
   const app = express();
 
+  // removes express identifying header
+  app.disable('x-powered-by');
+  // sets security headers for all responses
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Cross-Origin-Resource-Policy', 'same-origin');
+    next();
+  });
+
   app.use(cors({ origin: frontendOrigins() }));
   app.use(express.json());
 
