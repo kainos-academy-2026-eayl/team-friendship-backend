@@ -27,3 +27,5 @@ my-infrastructure/modules/bootstrap/.terraform/providers/registry.terraform.io/h
 my-infrastructure/modules/bootstrap/terraform.tfstate
 my-infrastructure/modules/root/dev.tfvars
 my-infrastructure/modules/root/prod.tfvars
+my-infrastructure/modules/bootstrap/terraform.tfstate.backup
+my-infrastructure/modules/bootstrap/terraform.tfstate.1797428787.backup
