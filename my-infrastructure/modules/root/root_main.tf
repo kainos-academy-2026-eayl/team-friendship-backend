@@ -487,7 +487,7 @@ resource "azurerm_storage_account_queue_properties" "tfstate" {
     read                  = true
     write                 = true
     delete                = true
-    retention_policy_days = 7
+    retention_policy_days = 30
   }
 }
 
