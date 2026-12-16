@@ -479,21 +479,8 @@ data "azurerm_storage_account" "tfstate" {
   resource_group_name = "team-friendship-tfstate-rg"
 }
 
-resource "azurerm_storage_account_queue_properties" "tfstate" {
-  storage_account_id = data.azurerm_storage_account.tfstate.id
-
-  # Configure logging for the storage account queue
-  logging {
-    version               = "1.0"
-    read                  = true
-    write                 = true
-    delete                = true
-    retention_policy_days = 30
-  }
-}
-
 resource "azurerm_monitor_diagnostic_setting" "tfstate_blob" {
-  name                           = "tfstate-blob-logs"
+  name                           = "tfstate-${var.environment}-blob-logs"
   target_resource_id             = "${data.azurerm_storage_account.tfstate.id}/blobServices/default"
   log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
   log_analytics_destination_type = "Dedicated"
@@ -513,7 +500,7 @@ resource "azurerm_monitor_diagnostic_setting" "tfstate_blob" {
 
 # queue logging to detect unexpected storage account access
 resource "azurerm_monitor_diagnostic_setting" "tfstate_queue" {
-  name                           = "tfstate-queue-logs"
+  name                           = "tfstate-${var.environment}-queue-logs"
   target_resource_id             = "${data.azurerm_storage_account.tfstate.id}/queueServices/default"
   log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
   log_analytics_destination_type = "Dedicated"
