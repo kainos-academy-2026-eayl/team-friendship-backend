@@ -473,7 +473,7 @@ resource "azurerm_monitor_metric_alert" "memory_usage" {
   }
 }
 
-# send blob and queue logs to Log Analytics workspace
+### send blob and queue logs to Log Analytics workspace
 data "azurerm_storage_account" "tfstate" {
   name                = "teamfriendshiptfstate"
   resource_group_name = "team-friendship-tfstate-rg"
@@ -482,6 +482,7 @@ data "azurerm_storage_account" "tfstate" {
 resource "azurerm_storage_account_queue_properties" "tfstate" {
   storage_account_id = data.azurerm_storage_account.tfstate.id
 
+  # Configure logging for the storage account queue
   logging {
     version               = "1.0"
     read                  = true
@@ -490,7 +491,6 @@ resource "azurerm_storage_account_queue_properties" "tfstate" {
     retention_policy_days = 30
   }
 }
-
 
 resource "azurerm_monitor_diagnostic_setting" "tfstate_blob" {
   name                           = "tfstate-blob-logs"
@@ -511,6 +511,7 @@ resource "azurerm_monitor_diagnostic_setting" "tfstate_blob" {
   }
 }
 
+# queue logging to detect unexpected storage account access
 resource "azurerm_monitor_diagnostic_setting" "tfstate_queue" {
   name                           = "tfstate-queue-logs"
   target_resource_id             = "${data.azurerm_storage_account.tfstate.id}/queueServices/default"
