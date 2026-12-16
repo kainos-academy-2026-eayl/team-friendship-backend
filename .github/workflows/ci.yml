@@ -319,6 +319,7 @@ jobs:
       TF_VAR_acr_login_server: ${{ secrets.ACR_LOGIN_SERVER }}
       TF_VAR_backend_image: ${{ secrets.ACR_LOGIN_SERVER }}/team-friendship-backend:sha-${{ github.sha }}
       TF_VAR_frontend_image: ${{ secrets.ACR_LOGIN_SERVER }}/team-friendship-frontend:${{ needs.resolve-frontend.outputs.tag }}
+      TF_VAR_postgres_admin_password: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
     defaults:
       run:
         working-directory: my-infrastructure/modules/root
@@ -375,7 +376,7 @@ jobs:
       TF_VAR_acr_login_server: ${{ secrets.ACR_LOGIN_SERVER }}
       TF_VAR_backend_image: ${{ secrets.ACR_LOGIN_SERVER }}/team-friendship-backend:sha-${{ github.sha }}
       TF_VAR_frontend_image: ${{ secrets.ACR_LOGIN_SERVER }}/team-friendship-frontend:${{ needs.resolve-frontend.outputs.tag }}
-
+      TF_VAR_postgres_admin_password: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
     defaults:
       run:
         working-directory: my-infrastructure/modules/root
