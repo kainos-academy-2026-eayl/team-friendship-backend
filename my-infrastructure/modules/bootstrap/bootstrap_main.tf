@@ -38,3 +38,16 @@ resource "azurerm_storage_container" "tfstate" {
   storage_account_id    = azurerm_storage_account.tfstate.id
   container_access_type = "private"
 }
+
+resource "azurerm_storage_account_queue_properties" "tfstate" {
+  storage_account_id = azurerm_storage_account.tfstate.id
+
+  # Configure logging for the storage account queue
+  logging {
+    version               = "1.0"
+    read                  = true
+    write                 = true
+    delete                = true
+    retention_policy_days = 30
+  }
+}

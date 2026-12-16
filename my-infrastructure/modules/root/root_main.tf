@@ -294,7 +294,6 @@ resource "azurerm_monitor_diagnostic_setting" "container_app" {
 }
 
 # creating azure workbook
-
 resource "azurerm_application_insights_workbook" "monitoring" {
   name                = "85b3e8bb-fc93-40be-83f2-98f6bec18ba0"
   resource_group_name = module.resource-group.resource_group_name
@@ -367,7 +366,7 @@ locals {
   }
 }
 
-# metric alert - structure in README
+# metric alerts - structure in README
 
 resource "azurerm_monitor_metric_alert" "frontend_availability" {
   name                = "tf-${var.environment}-frontend-unavailable"
@@ -407,6 +406,33 @@ resource "azurerm_monitor_metric_alert" "http_errors_5xx" {
       name     = "statusCodeCategory"
       operator = "Include"
       values   = ["5xx"]
+    }
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.main.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "http_errors_4xx" {
+  for_each            = local.monitored_apps
+  name                = "tf-${var.environment}-${each.key}-http-4xx"
+  resource_group_name = module.resource-group.resource_group_name
+  scopes              = [each.value]
+  description         = "Alert for if there are more than five HTTP 4xx responses in five minutes."
+
+  criteria {
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "Requests"
+    aggregation      = "Total"
+    operator         = "GreaterThan"
+    threshold        = 5
+
+    # filters out everything but 4xx requests - request reaches server but couldn't complete it
+    dimension {
+      name     = "statusCodeCategory"
+      operator = "Include"
+      values   = ["4xx"]
     }
   }
 
@@ -510,4 +536,48 @@ resource "azurerm_postgresql_flexible_server_database" "test" {
   server_id = azurerm_postgresql_flexible_server.test[0].id
   charset   = "UTF8"
   collation = "en_US.utf8"
+}
+### send blob and queue logs to Log Analytics workspace
+data "azurerm_storage_account" "tfstate" {
+  name                = "teamfriendshiptfstate"
+  resource_group_name = "team-friendship-tfstate-rg"
+}
+
+resource "azurerm_monitor_diagnostic_setting" "tfstate_blob" {
+  name                           = "tfstate-${var.environment}-blob-logs"
+  target_resource_id             = "${data.azurerm_storage_account.tfstate.id}/blobServices/default"
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
+  log_analytics_destination_type = "Dedicated"
+
+  enabled_log {
+    category = "StorageRead"
+  }
+
+  enabled_log {
+    category = "StorageWrite"
+  }
+
+  enabled_log {
+    category = "StorageDelete"
+  }
+}
+
+# queue logging to detect unexpected storage account access
+resource "azurerm_monitor_diagnostic_setting" "tfstate_queue" {
+  name                           = "tfstate-${var.environment}-queue-logs"
+  target_resource_id             = "${data.azurerm_storage_account.tfstate.id}/queueServices/default"
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.law.id
+  log_analytics_destination_type = "Dedicated"
+
+  enabled_log {
+    category = "StorageRead"
+  }
+
+  enabled_log {
+    category = "StorageWrite"
+  }
+
+  enabled_log {
+    category = "StorageDelete"
+  }
 }
