@@ -13,7 +13,13 @@ export function createPrismaClient(): PrismaClient {
     .endsWith('.postgres.database.azure.com');
 
   if (isAzure) {
-    for (const parameter of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) {
+    for (const parameter of [
+      'ssl',
+      'sslmode',
+      'sslcert',
+      'sslkey',
+      'sslrootcert',
+    ]) {
       url.searchParams.delete(parameter);
     }
   }
