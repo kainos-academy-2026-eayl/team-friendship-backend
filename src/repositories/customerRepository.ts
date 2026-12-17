@@ -1,5 +1,5 @@
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Prisma, PrismaClient } from '../generated/prisma/client';
+import { createPrismaClient } from '../db/prisma';
+import { Prisma, type PrismaClient } from '../generated/prisma/client';
 import {
   type CustomerRecord,
   type CustomerRepository,
@@ -11,12 +11,7 @@ import type { PasswordResetRepository } from '../models/passwordResetModel';
 let prisma: PrismaClient | undefined;
 
 function getPrismaClient(): PrismaClient {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('DATABASE_URL environment variable is not set');
-  }
-
-  prisma ??= new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  prisma ??= createPrismaClient();
   return prisma;
 }
 

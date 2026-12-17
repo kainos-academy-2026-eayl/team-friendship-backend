@@ -103,6 +103,10 @@ resource "azurerm_container_app" "backend" {
         name        = "DATABASE_URL"
         secret_name = "database-url-ref"
       }
+      env {
+        name        = "CARD_ENCRYPTION_KEY"
+        secret_name = "card-encryption-key-ref"
+      }
     }
 
     container {
@@ -138,6 +142,11 @@ resource "azurerm_container_app" "backend" {
   secret {
     name                = "database-url-ref"
     key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/DATABASE-URL"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+  secret {
+    name                = "card-encryption-key-ref"
+    key_vault_secret_id = "${azurerm_key_vault.app.vault_uri}secrets/CARD-ENCRYPTION-KEY"
     identity            = azurerm_user_assigned_identity.app.id
   }
 
@@ -473,6 +482,61 @@ resource "azurerm_monitor_metric_alert" "memory_usage" {
   }
 }
 
+resource "azurerm_postgresql_flexible_server" "test" {
+  count = var.enable_test_postgres ? 1 : 0
+
+  name                = "team-friendship-test-postgres"
+  resource_group_name = module.resource-group.resource_group_name
+  location            = module.resource-group.location
+  zone = "1"
+  version              = "17"
+  sku_name             = "B_Standard_B1ms"
+  storage_mb           = 32768
+  administrator_login  = "pgadminuser"
+  administrator_password = var.postgres_admin_password
+
+  public_network_access_enabled = true
+}
+
+resource "azurerm_postgresql_flexible_server_firewall_rule" "test" {
+  count = var.enable_test_postgres ? 1 : 0
+
+  name             = "allow-my-ip"
+  server_id        = azurerm_postgresql_flexible_server.test[0].id
+  start_ip_address = "62.254.63.50"
+  end_ip_address   = "62.254.63.50"
+}
+
+resource "azurerm_postgresql_flexible_server_firewall_rule" "test_backend" {
+  for_each = var.enable_test_postgres ? toset([
+    "172.187.108.29",
+    "131.145.77.80",
+    "20.26.168.193",
+    "74.177.194.10",
+    "4.158.152.6",
+    "172.166.14.14",
+    "4.250.91.148",
+    "4.250.91.170",
+    "4.250.91.188",
+    "20.26.60.83",
+    "20.26.144.50",
+    "20.26.250.99",
+  ]) : toset([])
+
+  name             = "allow-backend-${replace(each.value, ".", "-")}"
+  server_id        = azurerm_postgresql_flexible_server.test[0].id
+  start_ip_address = each.value
+  end_ip_address   = each.value
+}
+
+resource "azurerm_postgresql_flexible_server_database" "test" {
+  count = var.enable_test_postgres ? 1 : 0
+
+  name      = var.db_name
+  server_id = azurerm_postgresql_flexible_server.test[0].id
+  charset   = "UTF8"
+  collation = "en_US.utf8"
+}
 ### send blob and queue logs to Log Analytics workspace
 data "azurerm_storage_account" "tfstate" {
   name                = "teamfriendshiptfstate"

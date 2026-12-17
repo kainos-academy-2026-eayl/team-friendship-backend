@@ -18,3 +18,14 @@ variable "identity_name" {
   description = "Name of the user-assigned identity to deploy into."
   type        = string
 }
+
+variable "enable_test_postgres" {
+  type    = bool
+  default = false
+}
+
+variable "postgres_admin_password" {
+  type      = string
+  sensitive = true
+  default   = null
+}
